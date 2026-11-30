@@ -83,7 +83,9 @@ Visualization: Generates a 2x2 panel of regression scatter plots for foF2, hmF2,
 
 **process_cadi_pair.m**                     Loads a pair of CADI _ion.mat and _pol.mat files, resamples/pads them to a standardized 3-channel tensor (192x96x3) and binary logical mask (192x96), extracts virtual/real profiles and F2 peak parameters from POLAN records.
 
-**cadi_out_pair2mat.m**                     Batch processes CADI ionogram and polarization files, saving all required tensors, masks, grids, real profiles and peaks into unified .mat files requited for net training purposes
+**cadi_out_pair2mat.m**                     Batch processes CADI ionogram and polarization files, saving all required tensors, masks, grids, real profiles and peaks into unified .mat files requited for net training purposes. This function uses process_cadi_pair() function.
+
+**run_cadi_out_pair2mat.m**                 Run cadi_out_pair2mat() twise to to batch-convert paired *_ion.mat and *_pol.mat files into standardized 192x96x3 training tensors (filtered and original noisy) as well as prepare and save all variables required for cadi_train_unet(). 
 
 **cadi_train_unet.m**                       Trains a U-Net deep learning model in MATLAB R2026b using trainnet for ionogram O-mode trace segmentation.
 
