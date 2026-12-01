@@ -11,34 +11,43 @@ inBaseDir  = 'N:/cadi/';
 outBaseDir = 'N:/cadi_proc/';
 sStation   = 'RB'; 
 
+% % 2. Define target time range [YYYY, MM, DD, hh, mm, ss]
+% startDT = [2012, 01, 01, 00, 00, 00];
+% endDT   = [2012, 12, 31, 23, 55, 00];
 % 2. Define target time range [YYYY, MM, DD, hh, mm, ss]
-startDT = [2012, 01, 01, 00, 00, 00];
-endDT   = [2012, 12, 31, 23, 55, 00];
+startDT = [2009, 01, 01, 00, 00, 00];
+endDT   = [2009, 12, 31, 23, 55, 00];
 
 % 3. Define neural network models to process
 % The first element must be the BASELINE model. 
 % Baseline runs all requested stages and uses empty netID for Stage 5 compatibility.
 models = struct();
 
-% --- BASELINE MODEL (6-CH) ---
-models(1).path      = 'N:/cadi_proc/cadi_unet_6ch_combined.mat';
-models(1).netID     = ''; 
-% models(1).runStages = [1, 2, 3, 4, 5]; % Build raw data, filter, infer, invert, and plot
-models(1).runStages = [1, 2, 3, 4]; % Build raw data, filter, infer, invert, and plot
-% models(1).runStages = [3, 4]; % Build raw data, filter, infer, invert, and plot
+% % --- BASELINE MODEL (6-CH) ---
+% models(1).path      = 'N:/cadi_proc/cadi_unet_6ch_combined.mat';
+% models(1).netID     = ''; 
+% % models(1).runStages = [1, 2, 3, 4, 5]; % Build raw data, filter, infer, invert, and plot
+% models(1).runStages = [1, 2, 3, 4]; % Build raw data, filter, infer, invert, and plot
+% % models(1).runStages = [3, 4]; % Build raw data, filter, infer, invert, and plot
+% 
+% % --- ADDITIONAL MODELS (Appended) ---
+% models(2).path      = 'N:/cadi_proc/cadi_unet_3ch_mixed.mat';
+% models(2).netID     = '_3ch_mixed'; 
+% models(2).runStages = [3, 4]; % Only requires inference and inversion
+% 
+% models(3).path      = 'N:/cadi_proc/cadi_unet_3ch_filtered.mat';
+% models(3).netID     = '_3ch_filtered'; 
+% models(3).runStages = [3, 4];
+% 
+% models(4).path      = 'N:/cadi_proc/cadi_unet_1ch_mixed.mat';
+% models(4).netID     = '_1ch_mixed'; 
+% models(4).runStages = [3, 4];
 
-% --- ADDITIONAL MODELS (Appended) ---
-models(2).path      = 'N:/cadi_proc/cadi_unet_3ch_mixed.mat';
-models(2).netID     = '_3ch_mixed'; 
-models(2).runStages = [3, 4]; % Only requires inference and inversion
+% --- ADDITIONAL MODEL(S) TO PROCESS (Appended) ---
+models(1).path      = 'N:/cadi_proc/cadi_unet_3ch_mixed.mat';
+models(1).netID     = '_3ch_mixed_raw'; 
+models(1).runStages = [3, 4]; % Only requires inference and inversion
 
-models(3).path      = 'N:/cadi_proc/cadi_unet_3ch_filtered.mat';
-models(3).netID     = '_3ch_filtered'; 
-models(3).runStages = [3, 4];
-
-models(4).path      = 'N:/cadi_proc/cadi_unet_1ch_mixed.mat';
-models(4).netID     = '_1ch_mixed'; 
-models(4).runStages = [3, 4];
 
 % 4. Master execution loop
 for m = 1:length(models)
@@ -58,7 +67,13 @@ for m = 1:length(models)
     % Stage 3 configurations
     stageOpts.stage3 = struct(...
         'model_path', currentModel.path, ...
-        'edge_choice', 'center' ...
+        'edge_choice', 'center', ...
+        'overwrite', true ... % false for skipping existing data
+        );
+
+    % Stage 4 configurations
+    stageOpts.stage4 = struct(...
+        'overwrite', true ... % false for skipping existing data
         );
 
     % Stage 5 configurations (only relevant if runStages includes 5)

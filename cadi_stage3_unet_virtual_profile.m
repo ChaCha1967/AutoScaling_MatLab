@@ -126,7 +126,26 @@ function statusReport = cadi_stage3_unet_virtual_profile(outBaseDir, sStation, s
         if contains(lower(strategy), '1ch'), inChannels = 1; end
     end
 
+    % fprintf('Detected U-Net architecture: %d input channels (Strategy: %s)\n', inChannels, strategy);
+
+    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
     fprintf('Detected U-Net architecture: %d input channels (Strategy: %s)\n', inChannels, strategy);
+
+    use_raw = contains(lower(strategy), 'orig') || contains(lower(strategy), 'noisy') || ...
+        contains(lower(opts.netID), 'orig') || contains(lower(opts.netID), 'raw') || ...
+        contains(lower(opts.netID), 'noisy');
+
+    if inChannels == 6
+        tensor_mode_str = 'X_tensor_6ch (Filtered + Original)';
+    elseif use_raw
+        tensor_mode_str = 'X_tensor_orig (RAW / NOISY)';
+    else
+        tensor_mode_str = 'X_tensor_filt (FILTERED)';
+    end
+    fprintf('Selected Input Tensor      : %s\n', tensor_mode_str);
+
+    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
     useGPU = canUseGPU();
     if useGPU
@@ -165,7 +184,32 @@ function statusReport = cadi_stage3_unet_virtual_profile(outBaseDir, sStation, s
             try
                 d = load(fPath, 'X_tensor_6ch', 'X_tensor_filt', 'X_tensor_orig', 'f_grid', 'h_grid');
                 
-                % Extract proper tensor slice based on required input channels
+                % % Extract proper tensor slice based on required input channels
+                % if inChannels == 6
+                %     if isfield(d, 'X_tensor_6ch') && ~isempty(d.X_tensor_6ch)
+                %         X_batch(:, :, :, k) = single(d.X_tensor_6ch);
+                %     else
+                %         X_batch(:, :, :, k) = cat(3, single(d.X_tensor_filt), single(d.X_tensor_orig));
+                %     end
+                % elseif inChannels == 3
+                %     if contains(lower(strategy), 'orig') || contains(lower(strategy), 'noisy')
+                %         X_batch(:, :, :, k) = single(d.X_tensor_orig);
+                %     else
+                %         X_batch(:, :, :, k) = single(d.X_tensor_filt);
+                %     end
+                % elseif inChannels == 1
+                %     if contains(lower(strategy), 'orig') || contains(lower(strategy), 'noisy')
+                %         X_batch(:, :, 1, k) = single(d.X_tensor_orig(:, :, 1));
+                %     else
+                %         X_batch(:, :, 1, k) = single(d.X_tensor_filt(:, :, 1));
+                %     end
+                % end
+
+                %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+                % use_raw = contains(lower(strategy), 'orig') || contains(lower(strategy), 'noisy') || ...
+                %     contains(lower(opts.netID), 'orig') || contains(lower(opts.netID), 'raw') || ...
+                %     contains(lower(opts.netID), 'noisy');
+
                 if inChannels == 6
                     if isfield(d, 'X_tensor_6ch') && ~isempty(d.X_tensor_6ch)
                         X_batch(:, :, :, k) = single(d.X_tensor_6ch);
@@ -173,18 +217,20 @@ function statusReport = cadi_stage3_unet_virtual_profile(outBaseDir, sStation, s
                         X_batch(:, :, :, k) = cat(3, single(d.X_tensor_filt), single(d.X_tensor_orig));
                     end
                 elseif inChannels == 3
-                    if contains(lower(strategy), 'orig') || contains(lower(strategy), 'noisy')
+                    if use_raw
                         X_batch(:, :, :, k) = single(d.X_tensor_orig);
                     else
                         X_batch(:, :, :, k) = single(d.X_tensor_filt);
                     end
                 elseif inChannels == 1
-                    if contains(lower(strategy), 'orig') || contains(lower(strategy), 'noisy')
+                    if use_raw
                         X_batch(:, :, 1, k) = single(d.X_tensor_orig(:, :, 1));
                     else
                         X_batch(:, :, 1, k) = single(d.X_tensor_filt(:, :, 1));
                     end
                 end
+
+                %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
                 if isfield(d, 'f_grid') && ~isempty(d.f_grid)
                     f_grids{k} = double(d.f_grid(:)');

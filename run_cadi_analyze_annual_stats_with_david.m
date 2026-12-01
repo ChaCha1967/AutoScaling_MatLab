@@ -14,14 +14,16 @@ targetYear = 2009;
 
 opts = struct();
 % forceRebuild applies to David's cache. If false, instantly loads CADI_Summary_RB_2009_David.mat
-opts.forceRebuild = true; % Set to true initially to rebuild David's cache with new TEC scale
+% opts.forceRebuild = true; % Set to true initially to rebuild David's cache with new TEC scale
+opts.forceRebuild = false; % Set to false initially to not rebuild David's cache with new TEC scale
 opts.tecScaleFactor = 1.0; % TEC scaling factor for David's data (default 1.0 for true Bottomside EC)
 
 % List of networks to compare against David's reference
 opts.models(1).label = '6ch-combined';
 opts.models(2).label = '3ch-mixed';
-opts.models(3).label = '3ch-filtered';
-opts.models(4).label = '1ch-mixed';
+opts.models(3).label = '3ch-mixed-raw';
+opts.models(4).label = '3ch-filtered';
+opts.models(5).label = '1ch-mixed';
 
 % Enable automated logging
 diaryFile = fullfile(outBaseDir, sprintf('CADI_David_Stats_%s_%d.log', sStation, targetYear));
