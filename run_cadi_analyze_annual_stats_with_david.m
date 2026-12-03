@@ -20,10 +20,13 @@ opts.tecScaleFactor = 1.0; % TEC scaling factor for David's data (default 1.0 fo
 
 % List of networks to compare against David's reference
 opts.models(1).label = '6ch-combined';
-opts.models(2).label = '3ch-mixed';
+opts.models(2).label = '3ch-noisy-only';
 opts.models(3).label = '3ch-mixed-raw';
-opts.models(4).label = '3ch-filtered';
-opts.models(5).label = '1ch-mixed';
+opts.models(4).label = '3ch-mixed';
+opts.models(5).label = '3ch-filtered';
+opts.models(6).label = '1ch-noisy-only';
+opts.models(7).label = '1ch-mixed-raw';
+opts.models(8).label = '1ch-mixed';
 
 % Enable automated logging
 diaryFile = fullfile(outBaseDir, sprintf('CADI_David_Stats_%s_%d.log', sStation, targetYear));

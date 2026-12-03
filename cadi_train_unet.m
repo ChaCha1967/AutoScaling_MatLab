@@ -6,11 +6,15 @@ function [trainedNet, trainInfo, splitData] = cadi_train_unet(dataset_dir, model
 %   dataset_dir    : Root directory containing processed *.mat (filtered) and *o.mat (noisy) files
 %   model_out_path : Full path to save the trained model .mat file (optional)
 %   strategy       : Training mode string (default: '6ch_combined'):
-%                    - '6ch_combined'      : [192x96x6] tensor combining filtered (Ch 1-3) + noisy (Ch 4-6)
-%                    - '3ch_two_stage'     : [192x96x3] Phase 1 on mixed, Phase 2 fine-tuning on noisy (*o.mat)
-%                    - '3ch_mixed'         : [192x96x3] trained on mixed filtered + noisy files
-%                    - '3ch_noisy_only'    : [192x96x3] trained strictly on noisy (*o.mat) files
-%                    - '3ch_filtered_only' : [192x96x3] trained strictly on filtered (*.mat) files
+%                    - '6ch_combined'      : [192x96x6] filtered (Ch 1-3) + noisy (Ch 4-6)
+%                    - '3ch_two_stage'     : [192x96x3] Phase 1 mixed, Phase 2 fine-tuning on noisy (*o.mat)
+%                    - '3ch_mixed'         : [192x96x3] mixed filtered + noisy files
+%                    - '3ch_noisy_only'    : [192x96x3] strictly noisy (*o.mat) files
+%                    - '3ch_filtered_only' : [192x96x3] strictly filtered (*.mat) files
+%                    - '1ch_mixed'         : [192x96x1] amplitude-only (Ch 1), mixed filtered + noisy
+%                    - '1ch_noisy_only'    : [192x96x1] amplitude-only (Ch 1), strictly noisy (*o.mat)
+%                    - '1ch_filtered_only' : [192x96x1] amplitude-only (Ch 1), strictly filtered (*.mat)
+
 %
 % Outputs:
 %   trainedNet     : Trained dlnetwork object
@@ -97,9 +101,18 @@ function [trainedNet, trainInfo, splitData] = cadi_train_unet(dataset_dir, model
     fprintf('Session split: Train = %d | Val = %d | Test = %d\n', ...
         numel(idx_train), numel(idx_val), numel(idx_test));
 
-    % 4. Construct U-Net Architecture (192x96x6 or 192x96x3)
-    if strcmpi(strategy, '6ch_combined')
+    % % 4. Construct U-Net Architecture (192x96x6 or 192x96x3)
+    % if strcmpi(strategy, '6ch_combined')
+    %     num_channels = 6;
+    % else
+    %     num_channels = 3;
+    % end
+    
+    % 4. Construct U-Net Architecture (192x96x6, 192x96x3, or 192x96x1)
+    if startsWith(lower(strategy), '6ch')
         num_channels = 6;
+    elseif startsWith(lower(strategy), '1ch')
+        num_channels = 1;
     else
         num_channels = 3;
     end
@@ -166,7 +179,7 @@ function [trainedNet, trainInfo, splitData] = cadi_train_unet(dataset_dir, model
 
             [trainedNet, trainInfo] = trainnet(dsTrain, net_untrained, @dice_bce_loss, options);
 
-        case '3ch_filtered_only'
+        case {'3ch_filtered', '3ch_filtered_only'}
             dsTrain = fileDatastore(splitData.train_filt, 'ReadFcn', @read_single_3ch);
             dsVal   = fileDatastore(splitData.val_filt,   'ReadFcn', @read_single_3ch);
 
@@ -174,6 +187,40 @@ function [trainedNet, trainInfo, splitData] = cadi_train_unet(dataset_dir, model
             options = get_training_options(dsVal, 40, 1e-3, mini_batch_size, val_freq);
 
             [trainedNet, trainInfo] = trainnet(dsTrain, net_untrained, @dice_bce_loss, options);
+
+        case '1ch_mixed'
+            mixed_train_files = [splitData.train_filt; splitData.train_orig];
+            mixed_train_files = mixed_train_files(randperm(numel(mixed_train_files)));
+
+            dsTrain = fileDatastore(mixed_train_files,  'ReadFcn', @read_single_1ch);
+            dsVal   = fileDatastore(splitData.val_orig, 'ReadFcn', @read_single_1ch);
+
+            val_freq = max(10, floor(numel(mixed_train_files) / mini_batch_size));
+            options = get_training_options(dsVal, 35, 1e-3, mini_batch_size, val_freq);
+
+            fprintf('Starting 1-Channel U-Net training (Mixed) [192 x 96 x 1]...\n');
+            [trainedNet, trainInfo] = trainnet(dsTrain, net_untrained, @dice_bce_loss, options);
+
+        case '1ch_noisy_only'
+            dsTrain = fileDatastore(splitData.train_orig, 'ReadFcn', @read_single_1ch);
+            dsVal   = fileDatastore(splitData.val_orig,   'ReadFcn', @read_single_1ch);
+
+            val_freq = max(10, floor(numel(splitData.train_orig) / mini_batch_size));
+            options = get_training_options(dsVal, 40, 1e-3, mini_batch_size, val_freq);
+
+            fprintf('Starting 1-Channel U-Net training (Noisy Only) [192 x 96 x 1]...\n');
+            [trainedNet, trainInfo] = trainnet(dsTrain, net_untrained, @dice_bce_loss, options);
+
+        case {'1ch_filtered', '1ch_filtered_only'}
+            dsTrain = fileDatastore(splitData.train_filt, 'ReadFcn', @read_single_1ch);
+            dsVal   = fileDatastore(splitData.val_filt,   'ReadFcn', @read_single_1ch);
+
+            val_freq = max(10, floor(numel(splitData.train_filt) / mini_batch_size));
+            options = get_training_options(dsVal, 40, 1e-3, mini_batch_size, val_freq);
+
+            fprintf('Starting 1-Channel U-Net training (Filtered Only) [192 x 96 x 1]...\n');
+            [trainedNet, trainInfo] = trainnet(dsTrain, net_untrained, @dice_bce_loss, options);
+            
 
         otherwise
             error('Unknown training strategy: %s', strategy);
@@ -266,6 +313,16 @@ function data = read_single_3ch(filepath)
     Y_single = single(d.Y_mask > 0);
     
     data = {X_3ch, Y_single};
+end
+
+function data = read_single_1ch(filepath)
+% READ_SINGLE_1CH Loads a single-channel amplitude tensor [192 x 96 x 1] and mask [192 x 96 x 1].
+
+d = load(filepath, 'X_tensor', 'Y_mask');
+X_1ch    = single(d.X_tensor(:, :, 1));
+Y_single = single(d.Y_mask > 0);
+
+data = {X_1ch, Y_single};
 end
 
 % =========================================================================

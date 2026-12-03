@@ -4,7 +4,7 @@
 % Sets up paths, station parameters, time windows, and executes the CADI 
 % pipeline for the baseline model (Stages 1-5) and additional models (Stages 3-4).
 
-clear; clc; close all;
+% clear; clc; close all;
 
 % 1. Define base directories and station parameters
 inBaseDir  = 'N:/cadi/';
@@ -44,10 +44,18 @@ models = struct();
 % models(4).runStages = [3, 4];
 
 % --- ADDITIONAL MODEL(S) TO PROCESS (Appended) ---
-models(1).path      = 'N:/cadi_proc/cadi_unet_3ch_mixed.mat';
-models(1).netID     = '_3ch_mixed_raw'; 
-models(1).runStages = [3, 4]; % Only requires inference and inversion
+% models(1).path      = 'N:/cadi_proc/cadi_unet_3ch_noisy_only.mat';
+% models(1).netID     = '_3ch_noisy_only'; 
+% models(1).runStages = [3, 4]; % Only requires inference and inversion
 
+% models(1).path      = 'N:/cadi_proc/cadi_unet_1ch_mixed.mat';
+% models(1).netID     = '_1ch_mixed_raw'; 
+% models(1).runStages = [3, 4];
+
+% --- ADDITIONAL MODEL(S) TO PROCESS ---
+models(1).path      = 'N:/cadi_synced_out/cadi_unet_1ch_noisy_only.mat';
+models(1).netID     = '_1ch_noisy_only'; 
+models(1).runStages = [3, 4]; % Only requires inference and inversion
 
 % 4. Master execution loop
 for m = 1:length(models)

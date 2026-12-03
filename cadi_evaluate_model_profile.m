@@ -82,10 +82,83 @@ function evalResults = cadi_evaluate_model_profile(model_path, threshold, min_bl
         freq_unit_str  = 'bins';
     end
 
+    % % 3. Run batched GPU inference and profile extraction across test split
+    % batch_size = 64;
+    % num_batches = ceil(num_test / batch_size);
+    % is_6ch = strcmpi(strategy, '6ch_combined');
+    % 
+    % fprintf('Running inference & profile comparison on %d test sessions (%d batches)...\n', num_test, num_batches);
+    % t_start = tic;
+    % 
+    % for b = 1:num_batches
+    %     idx_start = (b - 1) * batch_size + 1;
+    %     idx_end   = min(b * batch_size, num_test);
+    %     cur_indices = idx_start:idx_end;
+    %     cur_bs = numel(cur_indices);
+    % 
+    %     if is_6ch
+    %         X_batch = zeros(192, 96, 6, cur_bs, 'single');
+    %     else
+    %         X_batch = zeros(192, 96, 3, cur_bs, 'single');
+    %     end
+    %     Y_batch_true = false(192, 96, cur_bs);
+    %     f_grids_batch = repmat(default_f_grid, cur_bs, 1);
+    % 
+    %     % Load batch files
+    %     for k = 1:cur_bs
+    %         file_idx = cur_indices(k);
+    %         f_filt = test_filt_files{file_idx};
+    %         f_orig = test_orig_files{file_idx};
+    % 
+    %         if is_6ch
+    %             d_filt = load(f_filt);
+    %             d_orig = load(f_orig, 'X_tensor');
+    %             X_batch(:, :, :, k) = cat(3, single(d_filt.X_tensor), single(d_orig.X_tensor));
+    %             Y_batch_true(:, :, k) = logical(d_filt.Y_mask > 0);
+    %             if isfield(d_filt, 'f_grid')
+    %                 f_grids_batch(k, :) = double(d_filt.f_grid(:)');
+    %             end
+    %         elseif strcmpi(strategy, '3ch_filtered_only')
+    %             d_filt = load(f_filt);
+    %             X_batch(:, :, :, k) = single(d_filt.X_tensor);
+    %             Y_batch_true(:, :, k) = logical(d_filt.Y_mask > 0);
+    %             if isfield(d_filt, 'f_grid')
+    %                 f_grids_batch(k, :) = double(d_filt.f_grid(:)');
+    %             end
+    %         else
+    %             d_orig = load(f_orig);
+    %             X_batch(:, :, :, k) = single(d_orig.X_tensor);
+    %             Y_batch_true(:, :, k) = logical(d_orig.Y_mask > 0);
+    %             if isfield(d_orig, 'f_grid')
+    %                 f_grids_batch(k, :) = double(d_orig.f_grid(:)');
+    %             end
+    %         end
+    %     end
+    % 
+    %     % Predict probability maps on GPU
+    %     dlX = dlarray(X_batch, 'SSCB');
+    %     if canUseGPU
+    %         dlX = gpuArray(dlX);
+    %     end
+    %     dlY_pred = predict(trainedNet, dlX);
+    %     Y_prob_batch = gather(extractdata(dlY_pred));
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
     % 3. Run batched GPU inference and profile extraction across test split
     batch_size = 64;
     num_batches = ceil(num_test / batch_size);
-    is_6ch = strcmpi(strategy, '6ch_combined');
+    is_6ch  = startsWith(lower(strategy), '6ch');
+    is_1ch  = startsWith(lower(strategy), '1ch');
+    is_filt = contains(lower(strategy), 'filtered');
+
+    if is_6ch
+        num_ch = 6;
+    elseif is_1ch
+        num_ch = 1;
+    else
+        num_ch = 3;
+    end
 
     fprintf('Running inference & profile comparison on %d test sessions (%d batches)...\n', num_test, num_batches);
     t_start = tic;
@@ -96,11 +169,7 @@ function evalResults = cadi_evaluate_model_profile(model_path, threshold, min_bl
         cur_indices = idx_start:idx_end;
         cur_bs = numel(cur_indices);
 
-        if is_6ch
-            X_batch = zeros(192, 96, 6, cur_bs, 'single');
-        else
-            X_batch = zeros(192, 96, 3, cur_bs, 'single');
-        end
+        X_batch = zeros(192, 96, num_ch, cur_bs, 'single');
         Y_batch_true = false(192, 96, cur_bs);
         f_grids_batch = repmat(default_f_grid, cur_bs, 1);
 
@@ -118,16 +187,24 @@ function evalResults = cadi_evaluate_model_profile(model_path, threshold, min_bl
                 if isfield(d_filt, 'f_grid')
                     f_grids_batch(k, :) = double(d_filt.f_grid(:)');
                 end
-            elseif strcmpi(strategy, '3ch_filtered_only')
+            elseif is_filt
                 d_filt = load(f_filt);
-                X_batch(:, :, :, k) = single(d_filt.X_tensor);
+                if is_1ch
+                    X_batch(:, :, 1, k) = single(d_filt.X_tensor(:, :, 1));
+                else
+                    X_batch(:, :, :, k) = single(d_filt.X_tensor);
+                end
                 Y_batch_true(:, :, k) = logical(d_filt.Y_mask > 0);
                 if isfield(d_filt, 'f_grid')
                     f_grids_batch(k, :) = double(d_filt.f_grid(:)');
                 end
             else
                 d_orig = load(f_orig);
-                X_batch(:, :, :, k) = single(d_orig.X_tensor);
+                if is_1ch
+                    X_batch(:, :, 1, k) = single(d_orig.X_tensor(:, :, 1));
+                else
+                    X_batch(:, :, :, k) = single(d_orig.X_tensor);
+                end
                 Y_batch_true(:, :, k) = logical(d_orig.Y_mask > 0);
                 if isfield(d_orig, 'f_grid')
                     f_grids_batch(k, :) = double(d_orig.f_grid(:)');
@@ -143,7 +220,8 @@ function evalResults = cadi_evaluate_model_profile(model_path, threshold, min_bl
         dlY_pred = predict(trainedNet, dlX);
         Y_prob_batch = gather(extractdata(dlY_pred));
 
-        % Compute segmentation & virtual profile height errors per session
+    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    % Compute segmentation & virtual profile height errors per session
         for k = 1:cur_bs
             file_idx = cur_indices(k);
             prob_map  = Y_prob_batch(:, :, 1, k);
@@ -481,11 +559,32 @@ function plot_sample_virtual_profiles(trainedNet, res, is_6ch, threshold, min_bl
         d_filt = load(f_filt);
         d_orig = load(f_orig);
 
+        % if is_6ch
+        %     X_in = cat(3, single(d_filt.X_tensor), single(d_orig.X_tensor));
+        % else
+        %     X_in = single(d_orig.X_tensor);
+        % end
+
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        is_1ch_plot  = startsWith(lower(res.strategy), '1ch');
+        is_filt_plot = contains(lower(res.strategy), 'filtered');
+
         if is_6ch
             X_in = cat(3, single(d_filt.X_tensor), single(d_orig.X_tensor));
+        elseif is_filt_plot
+            if is_1ch_plot
+                X_in = single(d_filt.X_tensor(:, :, 1));
+            else
+                X_in = single(d_filt.X_tensor);
+            end
         else
-            X_in = single(d_orig.X_tensor);
+            if is_1ch_plot
+                X_in = single(d_orig.X_tensor(:, :, 1));
+            else
+                X_in = single(d_orig.X_tensor);
+            end
         end
+        %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
         dlX = dlarray(X_in, 'SSCB');
         if canUseGPU

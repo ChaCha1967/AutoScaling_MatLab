@@ -215,13 +215,26 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
         end
     end
 
+    % colors = [
+    %     0.85, 0.15, 0.15; % Model 1: Red
+    %     0.15, 0.35, 0.85; % Model 2: Blue
+    %     0.20, 0.80, 0.20; % Model 3: Green
+    %     0.70, 0.20, 0.70; % Model 4: Magenta
+    %     0.10, 0.80, 0.80  % Model 5: Cyan
+    % ];
+
     colors = [
         0.85, 0.15, 0.15; % Model 1: Red
         0.15, 0.35, 0.85; % Model 2: Blue
-        0.20, 0.80, 0.20; % Model 3: Green
-        0.70, 0.20, 0.70; % Model 4: Magenta
-        0.10, 0.80, 0.80  % Model 5: Cyan
-    ];
+        0.15, 0.65, 0.15; % Model 3: Green (slightly darker for contrast with Lime)
+        0.70, 0.20, 0.70; % Model 4: Purple / Magenta
+        0.10, 0.80, 0.80; % Model 5: Cyan
+        0.10, 0.10, 0.10; % Model 6: Black
+        0.92, 0.69, 0.10; % Model 7: Golden Yellow (readable on white background)
+        0.50, 0.50, 0.50; % Model 8: Gray
+        0.55, 0.27, 0.07; % Model 9: Brown
+        0.55, 0.90, 0.15  % Model 10: Lime / Light Green
+        ];
 
     % =====================================================================
     % STEP 2 & 3: COVERAGE STATISTICS & AUTOMATIC QUALITY CLASSIFICATION

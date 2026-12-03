@@ -51,14 +51,15 @@ opts = struct();
 opts.forceRebuild   = false; 
 opts.tecScaleFactor = 1.0; % TEC scaling factor (physically recalculated, multiplier is 1.0)
 
-% % Define all neural networks processed in the MAT files.
-% opts.models(1).netID = '';               opts.models(1).label = '6ch-combined';
-% opts.models(2).netID = '_3ch_mixed';     opts.models(2).label = '3ch-mixed';
-% opts.models(3).netID = '_3ch_filtered';  opts.models(3).label = '3ch-filtered';
-% opts.models(4).netID = '_1ch_mixed';     opts.models(4).label = '1ch-mixed';
-opts.models(1).netID = '_3ch_mixed_raw'; opts.models(1).label = '3ch-mixed-raw';
-opts.models(2).netID = '';               opts.models(2).label = '6ch-combined';
-opts.models(3).netID = '_3ch_mixed';     opts.models(3).label = '3ch-mixed';
+% Define all neural networks processed in the MAT files.
+opts.models(1).netID = '';               opts.models(1).label = '6ch-combined';
+opts.models(2).netID = '_3ch_noisy_only'; opts.models(2).label = '3ch-noisy-only';
+opts.models(3).netID = '_3ch_mixed_raw'; opts.models(3).label = '3ch-mixed-raw';
+opts.models(4).netID = '_3ch_mixed';     opts.models(4).label = '3ch-mixed';
+opts.models(5).netID = '_3ch_filtered';  opts.models(5).label = '3ch-filtered';
+opts.models(6).netID = '_1ch_noisy_only'; opts.models(6).label = '1ch-noisy-only';
+opts.models(7).netID = '_1ch_mixed_raw'; opts.models(7).label = '1ch-mixed-raw';
+opts.models(8).netID = '_1ch_mixed';     opts.models(8).label = '1ch-mixed';
 
 % Setup automated diary logging
 diaryFile = fullfile(outBaseDir, sprintf('CADI_Stats_%s_%d_MultiModel.log', sStation, targetYear));
