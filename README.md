@@ -59,22 +59,16 @@
 
 **polan_fortran_exact.m**                   Exact 1-to-1 line-by-line MATLAB translation of Titheridge's Fortran-77 POLAN source files: polan.f, polsin.f, polsub.f, and polmis.f.
 
-**batch_validate_polan.m**                  Performs batch processing, validation, and comparative analysis of ionospheric POLAN inversion results against reference dataset files (`*_pol.mat`).  
+**batch_validate_polan.m**                  Performs batch processing, validation, and comparative analysis of MATLAB POLAN inversion results against reference dataset files (`*_pol.mat`).
+* Recursive Search & Organization: Recursively scans `InPath` for all `*_pol.mat` files and replicates the folder hierarchy in `OutPath`.
+* Batch Processing & MATLAB POLAN Execution: Extracts virtual ionospheric heights and reference parameters from each file, runs `polan_fortran_exact.m`, and computes key parameters (`foF2`, `hmF2`, `ScaleHt`, and `SlabT`).
+* Comparative Visualization: Uses a single reusable figure window to render and export individual verification plots (`*_pol.png`) for every session, featuring virtual input traces, reference real heights, MATLAB inversion profiles, and an embedded parameter summary box.
+* Consolidated Logging: Compiles all valid inversion structures (`res_all`, `rec_all`) into a single `log.mat` file in the root of `OutPath`.
+* Statistical Evaluation & Metrics: Computes `MAE` and `RMSE` across all four parameters and exports a 4x2 evaluation figure (`polan_evaluation_metrics.png`) with error distribution histograms and equal-axis 1:1 regression scatter plots.
 
-* Recursive Search & Organization:  Recursively scans the input directory (`InPath`) for all `*_pol.mat` files, replicating the folder structure in the output directory (`OutPath`).  
-* Batch Processing & MATLAB POLAN Execution: Extracts virtual ionospheric heights and reference parameters from each file, runs the MATLAB POLAN exact inversion algorithm, and computes critical parameters ($f_oF2$, $h_mF2$, Scale Height, and Slab Thickness).  
-* Comparative Visualization: Utilizes a single reusable figure window to render and export individual verification PNG plots for every session, featuring virtual input traces, reference real heights, MATLAB inversion profiles, and an embedded summary text box.  
-* Consolidated Logging: Compiles all valid inversion structures and records into a single consolidated `log.mat` file stored at the root of the output directory.  
-* Statistical Evaluation & Metrics: Automatically computes error metrics (MAE and RMSE) for key ionospheric parameters and generates a multi-panel evaluation figure containing error distribution histograms and equal-axis regression scatter plots against reference data.
-
-**cadi_compare_with_david_mat.m**           Performs cross-validation of the CADI automated processing pipeline results against David's reference manual scaling dataset (*_pol.mat files) Computes quantitative error metrics for matched sessions:  
-
-* Bias (mean error / systematic shift)  
-* MAE (Mean Absolute Error)  
-* RMSE (Root Mean Square Error)  
-* R (Pearson correlation coefficient)  
-
-Visualization: Generates a 2x2 panel of regression scatter plots for foF2, hmF2, ScaleHt, and SlabT featuring an ideal 1:1 line, a linear fit line, and computed metrics in the titles, exporting the final figure to a PNG file
+**cadi_compare_with_david_mat.m**           Single-session verification tool for the MATLAB POLAN port (`polan_fortran_exact.m`) against David's reference manual scaling (`*_pol.mat`).
+* Data Loading & Inversion: Reads virtual heights $h'(f)$, reference real heights, peak parameters (`foF2`, `hmF2`), and geomagnetic/session settings (`FH`, `Dip`, `Start`, `Amode`) from a single `*_pol.mat` file, then runs `polan_fortran_exact()`.
+* Console & Visual Comparison: Prints a `foF2`/`hmF2` difference report to the Command Window and opens a figure overlaying the input virtual trace, David's reference real-height profile, and the MATLAB POLAN real-height profile with a summary annotation box.
 
 **run_cadi_compare_with_david_mat.m**      Run cadi_compare_with_david_mat() with diary logging
 
@@ -133,4 +127,6 @@ Visualization: Generates a 2x2 panel of regression scatter plots for foF2, hmF2,
 
 **plot_david_annual_stats**                 Scans David's manual scaling *_pol.mat files, extracts Peak parameters (foF2, hmF2, SlabT, and calculated TEC), and exports 4 multi-panel figures showing monthly diurnal variations with individual points, mean curves, and median curves.
 
-**compare_pipeline_vs_david**               Compares pipeline processing results against David's manual scaling reference data across 4 monthly diurnal multi-panel figures foF2, hmF2, SlabT, and calculated TEC).
+**compare_pipeline_vs_david.m**             Compares annual automated pipeline results (U-Net + POLAN) against David's manual scaling reference archive (`*_pol.mat`) across a full year.
+* Data Loading & Filtering: Loads `CADI_Summary_<Station>_<Year>.mat` (or triggers `cadi_analyze_annual_stats.m` if missing/rebuilding), filters pipeline sessions to Category 1 (Good F2 profiles), and extracts `foF2`, `hmF2`, `SlabT`, and calculated `TEC` from all reference `*_pol.mat` files.
+* Diurnal Visualization & Export: Computes 15-minute binned, 3-point smoothed monthly median curves and exports four 12-panel (3x4) PNG comparison figures (`foF2`, `hmF2`, `SlabT`, `TEC`) overlaying pipeline and reference scatter points and medians.
