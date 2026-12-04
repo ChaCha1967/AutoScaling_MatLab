@@ -1,0 +1,44 @@
+2.1. Скрипты, которые понадобятся позже для проверки описаний (39 шт.)
+Сгруппированы по текущим разделам README.md, чтобы их было удобно проверять партиями ближе к финалу:
+
+- ADDITIONAL SCRIPTS (6): 
+CADI_site_mtrx.m, CustomColormap.m, sync_cadi_data.m, parse_polan_file_synced.m, run_parse_polan_synced.m, run_pol.m
+
+- READING & PROCESSING CADI RAW DATA (5): 
+CADI_data_iono_reader_mtrx.m, CADI_process_iono_mtrx.m, CADI_process_iono_mtrx_station_year.m, remove_cadi_interference.m, remove_cadi_interference_v2.m
+
+- PROCESSING CADI DATA WITH DAVID'S PROFILES (6): 
+CADI_remove_ion_mat_pol_station_year.m, update_pol_records_from_text.m, Plot_CADI_ion_im2PNG.m, cadi_visualize_from_mat.m, run_cadi_visualize_from_mat.m, cadi_visualize_from_mat_single.m
+
+- POLAN MATLAB PORT (1):
+ polan_fortran_exact.m
+
+- PREPARE DATA, TRAINING, EVALUATING, VISUALIZING (9):
+ process_cadi_pair.m, cadi_out_pair2mat.m, run_cadi_out_pair2mat.m, cadi_train_unet.m, run_cadi_train_unet.m, cadi_evaluate_model.m, run_cadi_evaluate_model.m, cadi_evaluate_model_profile.m, run_cadi_evaluate_model_profile.m
+ 
+- AUTOMATED 5-STAGE CADI PROCESSING PIPELINE (8):
+ cadi_stage1_md2_to_mat.m, cadi_stage2_filter_and_tensors.m, cadi_stage3_unet_virtual_profile.m, cadi_stage4_polan_inversion.m, cadi_stage5_plot_20panel.m, cadi_stage5_plot.m, cadi_run_pipeline.m, run_cadi_run_pipeline.m
+ 
+- CADI ANNUAL STATISTICS & SORTING (3):
+ cadi_analyze_annual_stats.m, run_cadi_analyze_annual_stats.m, cadi_sort_png_by_category.m
+ 
+- COMPARE ANNUAL STATISTICS WITH DAVID (1):
+ plot_david_annual_stats.m   
+
+2.2. Скрипты, для которых описания уже проверены и готовы (15 шт.)
+1. batch_validate_polan.m
+2. cadi_compare_with_david_mat.m
+3. run_cadi_train_and_evaluate_profile_unet.m
+4. test_convolution2dLayer.m
+5. run_cadi_sort_png_by_category.m
+6. cadi_compare_models_annual.m
+7. run_cadi_compare_models_annual.m
+8. compare_pipeline_vs_david.m
+9. cadi_analyze_annual_stats_with_david.m
+10. run_cadi_analyze_annual_stats_with_david.m
+11. cadi_compare_with_david.m
+12. run_cadi_compare_with_david.m
+13. run_cadi_histogram_fof2_eval.m
+14. cadi_warp_oblique_matrix.m
+15. oblique_to_vertical.m   
+

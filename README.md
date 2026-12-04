@@ -5,7 +5,7 @@
 **CADI_data_format.txt**                    Description of CADI ionogram format
 
 
-## ADDITIONAL SCRIPRS
+## ADDITIONAL SCRIPTS
 
 **CADI_site_mtrx.m**                        Returns a structure containing station-specific configuration parameters for CADI ionosonde sites, including geographic coordinates, geophysical constants, antenna polarities, spacings, azimuths, and phase corrections. 
 
@@ -33,7 +33,7 @@
 **remove_cadi_interference_v2.m**           Removes solid and dashed vertical noise lines V2 (default function for ionogram filtering)
 
 
-## PROCESSING CADI DATA TOGETHER WITH DAVIS'S PROFILES from *.pol FILES
+## PROCESSING CADI DATA TOGETHER WITH DAVID'S PROFILES from *.pol FILES
 
 **CADI_remove_ion_mat_pol_station_year.m**  Scans a directory to synchronize and clean up data archives by identifying and deleting orphaned/asynchronous .pol and minute .mat files that lack corresponding pairs, ensuring archive integrity.
 
@@ -70,16 +70,13 @@
 * Data Loading & Inversion: Reads virtual heights $h'(f)$, reference real heights, peak parameters (`foF2`, `hmF2`), and geomagnetic/session settings (`FH`, `Dip`, `Start`, `Amode`) from a single `*_pol.mat` file, then runs `polan_fortran_exact()`.
 * Console & Visual Comparison: Prints a `foF2`/`hmF2` difference report to the Command Window and opens a figure overlaying the input virtual trace, David's reference real-height profile, and the MATLAB POLAN real-height profile with a summary annotation box.
 
-**run_cadi_compare_with_david.m**      Run cadi_compare_with_david_mat() with diary logging
-
-
-## PREPARE DATA FOR TRAINING, TRAINING, EVALUATIONG, VISUALIZING
+## PREPARE DATA FOR TRAINING, TRAINING, EVALUATING, VISUALIZING
 
 **process_cadi_pair.m**                     Loads a pair of CADI _ion.mat and _pol.mat files, resamples/pads them to a standardized 3-channel tensor (192x96x3) and binary logical mask (192x96), extracts virtual/real profiles and F2 peak parameters from POLAN records.
 
-**cadi_out_pair2mat.m**                     Batch processes CADI ionogram and polarization files, saving all required tensors, masks, grids, real profiles and peaks into unified .mat files requited for net training purposes. This function uses process_cadi_pair() function.
+**cadi_out_pair2mat.m**                     Batch processes CADI ionogram and polarization files, saving all required tensors, masks, grids, real profiles and peaks into unified .mat files required for net training purposes. This function uses process_cadi_pair() function.
 
-**run_cadi_out_pair2mat.m**                 Run cadi_out_pair2mat() twise to to batch-convert paired *_ion.mat and *_pol.mat files into standardized 192x96x3 training tensors (filtered and original noisy) as well as prepare and save all variables required for cadi_train_unet(). 
+**run_cadi_out_pair2mat.m**                 Run cadi_out_pair2mat() twice to batch-convert paired *_ion.mat and *_pol.mat files into standardized 192x96x3 training tensors (filtered and original noisy) as well as prepare and save all variables required for cadi_train_unet(). 
 
 **cadi_train_unet.m**                       Trains a U-Net deep learning model in MATLAB R2026b using trainnet for ionogram O-mode trace segmentation.
 
@@ -115,11 +112,11 @@
 
 **cadi_run_pipeline.m**                      Master wrapper script to execute all stages of the CADI processing, inversion, and visualization pipeline sequentially with English console and file logging in the root of outBaseDir.
 
-**run_cadi_run_pipeline.m**                  MASTER EXECUTION SCRIPT FOR CADI PROCESSING PIPELINE  This script sets up the paths, station parameters, time windows, and executes the complete 5-stage CADI pipeline using cadi_run_pipelin
+**run_cadi_run_pipeline.m**                  MASTER EXECUTION SCRIPT FOR CADI PROCESSING PIPELINE  This script sets up the paths, station parameters, time windows, and executes the complete 5-stage CADI pipeline using cadi_run_pipeline
 
 ## CADI ANNUAL STATISTICS, U-NET VALIDATION & QUALITY SORTING PIPELINE
 
-**cadi_analyze_annual_stats.m**            Scans all processed `*_ion.mat` files for a full year, compiles an annual summary dataset, computes pipeline coverage statistics and automatic 6-category quality classification[cite: 11], and exports monthly diurnal variation plots and comparative analysis figures  
+**cadi_analyze_annual_stats.m**            Scans all processed `*_ion.mat` files for a full year, compiles an annual summary dataset, computes pipeline coverage statistics and automatic 6-category quality classification, and exports monthly diurnal variation plots and comparative analysis figures  
 * Annual Summary Compilation: Scans minute session files, extracts profile parameters, TEC, and U-Net metrics, saving a consolidated `CADI_Summary_*.mat`  
 * Pipeline Coverage & Statistics: Computes processing success rates, identifying drops between virtual and real profile inversions  
 * Automatic Quality Classification: Categorizes sessions into 6 distinct classes (Good F2 profiles, E/Es misidentifications, jagged profiles, blanketing Es, weak ionosphere/blackout, and missed F-region traces)  
