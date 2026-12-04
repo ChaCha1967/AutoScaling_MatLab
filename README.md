@@ -70,7 +70,7 @@
 * Data Loading & Inversion: Reads virtual heights $h'(f)$, reference real heights, peak parameters (`foF2`, `hmF2`), and geomagnetic/session settings (`FH`, `Dip`, `Start`, `Amode`) from a single `*_pol.mat` file, then runs `polan_fortran_exact()`.
 * Console & Visual Comparison: Prints a `foF2`/`hmF2` difference report to the Command Window and opens a figure overlaying the input virtual trace, David's reference real-height profile, and the MATLAB POLAN real-height profile with a summary annotation box.
 
-**run_cadi_compare_with_david_mat.m**      Run cadi_compare_with_david_mat() with diary logging
+**run_cadi_compare_with_david.m**      Run cadi_compare_with_david_mat() with diary logging
 
 
 ## PREPARE DATA FOR TRAINING, TRAINING, EVALUATIONG, VISUALIZING
@@ -93,23 +93,29 @@
 
 **run_cadi_evaluate_model_profile.m**       run cadi_evaluate_model_profile() function
 
+**run_cadi_train_and_evaluate_profile_unet.m** Combined execution wrapper script that sequentially trains a U-Net model using `cadi_train_unet.m` (for a specified input strategy) and immediately evaluates its virtual profile extraction accuracy via `cadi_evaluate_model_profile.m` (`threshold = 0.5`, `min_blob_size = 15`, `edge_choice = 'center'`).
+
+**test_convolution2dLayer.m**               Diagnostic analysis script that inspects training convergence and first-layer channel weight distributions across all 6 trained U-Net models (`6ch_combined`, `3ch_noisy_only`, `3ch_mixed`, `3ch_filtered`, `1ch_noisy_only`, `1ch_mixed`).
+* Training & Split Summary: Loads `trainedNet`, `trainInfo`, and `splitData` from each model `.mat` file, printing dataset split counts, stopping reason, total epochs/iterations, final training loss, and best/final validation loss.
+* First Conv2D Channel Weight Analysis: Extracts weights from the first `Convolution2DLayer` (`Encoder-Stage-1-Conv-1`), computes per-channel `L2`, `L1`, and `RMS` norms along with relative percentage shares (`L2%`, `L1%`), and reports aggregated `Filtered (Ch 1–3)` vs. `Raw (Ch 4–6)` weight contributions for the 6-channel model.
+
 ## PROCESSING ANY RAW CADI *.md2 FILES (INCLUDING NOT SCALED BY DAVID) USING U-NET TRAINED NETWORK
 
-**cadi_stage1_md2_to_mat**                  Stage 1 of the CADI pipeline: Scans, unzips (.gz to .md2 without deleting), filters by datetime range, and extracts raw ionogram matrices into *_ion.mat files using CADI_data_iono_reader_mtrx.
+**cadi_stage1_md2_to_mat.m**                  Stage 1 of the CADI pipeline: Scans, unzips (.gz to .md2 without deleting), filters by datetime range, and extracts raw ionogram matrices into *_ion.mat files using CADI_data_iono_reader_mtrx.
 
-**cadi_stage2_filter_and_tensors**          Stage 2 of the CADI pipeline: Scans minute *_ion.mat files within the specified datetime range, applies multi-antenna interference filtering, constructs the 17-layer ion_dat matrix, generates standardized U-Net input tensors, and appends them to the files.
+**cadi_stage2_filter_and_tensors.m**          Stage 2 of the CADI pipeline: Scans minute *_ion.mat files within the specified datetime range, applies multi-antenna interference filtering, constructs the 17-layer ion_dat matrix, generates standardized U-Net input tensors, and appends them to the files.
 
-**cadi_stage3_unet_virtual_profile**       Stage 3 of the CADI pipeline: Loads the trained U-Net model, runs batched inference on *_ion.mat files, extracts virtual height profile ScaleV_unet and foF2_unet, and appends results.
+**cadi_stage3_unet_virtual_profile.m**       Stage 3 of the CADI pipeline: Loads the trained U-Net model, runs batched inference on *_ion.mat files, extracts virtual height profile ScaleV_unet and foF2_unet, and appends results.
 
-**cadi_stage4_polan_inversion**            Stage 4 of the CADI pipeline: Loads the U-Net extracted virtual height profile ScaleV_unet, runs Titheridge's POLAN real-height inversion, and appends ScaleR_polan and polanRes.
+**cadi_stage4_polan_inversion.m**            Stage 4 of the CADI pipeline: Loads the U-Net extracted virtual height profile ScaleV_unet, runs Titheridge's POLAN real-height inversion, and appends ScaleR_polan and polanRes.
 
-**cadi_stage5_plot_20panel**               Stage 5 of the CADI pipeline: Generates and exports comprehensive 20-panel diagnostic ionogram plots with overlaid thin black lines for U-Net virtual profiles and POLAN real-height profiles as PNGs.
+**cadi_stage5_plot_20panel.m**               Stage 5 of the CADI pipeline: Generates and exports comprehensive 20-panel diagnostic ionogram plots with overlaid thin black lines for U-Net virtual profiles and POLAN real-height profiles as PNGs.
 
-**cadi_stage5_plot**                       Stage 5 (Variant 2) of the CADI pipeline: Generates and exports to PNG 20-panel diagnostic ionogram plots including cropped U-Net 6-channel tensor visualizations in the 5th column and NE/SW polarization histograms in Row 4 (Cols 1-2).
+**cadi_stage5_plot.m**                       Stage 5 (Variant 2) of the CADI pipeline: Generates and exports to PNG 20-panel diagnostic ionogram plots including cropped U-Net 6-channel tensor visualizations in the 5th column and NE/SW polarization histograms in Row 4 (Cols 1-2).
 
-**cadi_run_pipeline**                      Master wrapper script to execute all stages of the CADI processing, inversion, and visualization pipeline sequentially with English console and file logging in the root of outBaseDir.
+**cadi_run_pipeline.m**                      Master wrapper script to execute all stages of the CADI processing, inversion, and visualization pipeline sequentially with English console and file logging in the root of outBaseDir.
 
-**run_cadi_run_pipeline**                  MASTER EXECUTION SCRIPT FOR CADI PROCESSING PIPELINE  This script sets up the paths, station parameters, time windows, and executes the complete 5-stage CADI pipeline using cadi_run_pipelin
+**run_cadi_run_pipeline.m**                  MASTER EXECUTION SCRIPT FOR CADI PROCESSING PIPELINE  This script sets up the paths, station parameters, time windows, and executes the complete 5-stage CADI pipeline using cadi_run_pipelin
 
 ## CADI ANNUAL STATISTICS, U-NET VALIDATION & QUALITY SORTING PIPELINE
 
@@ -121,12 +127,54 @@
 
 **run_cadi_analyze_annual_stats.m**         Execution wrapper script that sets up base directories, station codes, and target years, initializes automated `diary` logging, and executes the annual statistics pipeline.  
 
-**cadi_sort_png_by_category.m**             Sorts and moves generated session PNG plots into category-specific subdirectories (categories 1 to 6 mapped to `YYYY_01` through `YYYY_06` folders) based on the automatic quality classification results. 
+**cadi_sort_png_by_category.m**             Sorts and moves generated session PNG plots into category-specific subdirectories (categories 1 to 6 mapped to `YYYY_01` through `YYYY_06` folders) based on the automatic quality classification results.
+
+**run_cadi_sort_png_by_category.m**         Execution wrapper script for `cadi_sort_png_by_category.m` with `opts.moveMode` configuration and automated `diary` logging. Automatically loads the existing `CADI_Summary_<Station>_<Year>.mat` (or runs `cadi_analyze_annual_stats.m` if missing) before sorting PNG plots into category folders.
+
+**cadi_compare_models_annual.m**            Multi-model annual comparison tool that benchmarks one base U-Net model against one or more compared models using consolidated `CADI_Summary_*.mat` files (`summaryData` structures) with automated `diary` logging (`Comparison_<Station>_<Year>.log`).
+* Timestamp Synchronization: Loads all specified summary `.mat` files, computes the exact intersection of session timestamps across models, and filters all vector fields to common sessions.
+* Group Diurnal Variations: Computes 15-minute binned monthly medians and interquartile ranges (IQR, 25th–75th percentiles) for Category 1 profiles across `foF2`, `hmF2`, `TEC`, and `SlabT`, exporting combined 12-panel (3x4) figures (`Group_Diurnal_<Param>_<Station>_<Year>.png`).
+* Quality Category Migration: Generates 6x6 category confusion matrices (C1–C6) between the base and each compared model, printing migration tables to the log and exporting 7x7 heatmaps (with totals) as `Heatmap_Cat_<Base>_vs_<Comp>.png`.
+* Pairwise Physical Statistics & Plots: On sessions classified as Category 1 by both models, computes `Bias`, `MAE`, `RMSE`, and Pearson `R` for `foF2`, `hmF2`, `TEC`, and `SlabT`, exporting 2x2 regression scatter plots (`Scatter_*.png`), 2x2 error distribution histograms (`ErrorHist_*.png`), and 12-panel pairwise diurnal scatter/median figures (`Diurnal_*.png`).
+
+**run_cadi_compare_models_annual.m**        Execution wrapper script that configures the cell array of annual summary `.mat` file paths, model labels (e.g., `{'6-CH', '1-CH'}`), target station/year, and output directory, then launches `cadi_compare_models_annual.m`.
 
 ## COMPARE CADI ANNUAL STATISTICS OBTAINED USING U-NET TRAINED NETWORK & DAVID MANUAL SCALING DATA
 
-**plot_david_annual_stats**                 Scans David's manual scaling *_pol.mat files, extracts Peak parameters (foF2, hmF2, SlabT, and calculated TEC), and exports 4 multi-panel figures showing monthly diurnal variations with individual points, mean curves, and median curves.
+**plot_david_annual_stats.m**                 Scans David's manual scaling *_pol.mat files, extracts Peak parameters (foF2, hmF2, SlabT, and calculated TEC), and exports 4 multi-panel figures showing monthly diurnal variations with individual points, mean curves, and median curves.
 
 **compare_pipeline_vs_david.m**             Compares annual automated pipeline results (U-Net + POLAN) against David's manual scaling reference archive (`*_pol.mat`) across a full year.
 * Data Loading & Filtering: Loads `CADI_Summary_<Station>_<Year>.mat` (or triggers `cadi_analyze_annual_stats.m` if missing/rebuilding), filters pipeline sessions to Category 1 (Good F2 profiles), and extracts `foF2`, `hmF2`, `SlabT`, and calculated `TEC` from all reference `*_pol.mat` files.
 * Diurnal Visualization & Export: Computes 15-minute binned, 3-point smoothed monthly median curves and exports four 12-panel (3x4) PNG comparison figures (`foF2`, `hmF2`, `SlabT`, `TEC`) overlaying pipeline and reference scatter points and medians.
+
+**cadi_analyze_annual_stats_with_david.m**  Multi-model annual benchmark tool that compares pre-compiled neural network summary datasets (`CADI_Summary_*.mat`) directly against David's manual scaling reference archive (`*_pol.mat`).
+* Reference Caching & Synchronization: Scans `davidDir` to build or load a cached `CADI_Summary_<Station>_<Year>_David.mat` (extracting `foF2`, `hmF2`, `SlabT`, and scaled bottomside `TEC`) and synchronizes timestamps to the minute across each configured NN model.
+* Classification & Error Diagnostics: Exports a 6-category classification bar chart (`David_vs_<Model>_CategoryBar.png`) showing how each NN classified David's reference ionograms, plus 2x2 error histograms (`David_vs_<Model>_ErrorHist.png`) and equal-axis 2x2 regression scatter plots (`David_vs_<Model>_Scatter.png`) for Category 1 matches.
+* Hybrid Monthly Diurnal Plots: Generates 12-panel (3x4) diurnal figures (`David_vs_<Model>_Diurnal_<Param>.png`) overlaying 15-minute binned NN Category 1 medians and IQR shading (blue) against David's raw scatter points and 1-hour binned medians/IQR (red).
+
+**run_cadi_analyze_annual_stats_with_david.m** Execution wrapper script that configures directory paths, station/year, cache rebuild and TEC scaling options, and the list of 8 U-Net model variants, enables `diary` logging (`CADI_David_Stats_<Station>_<Year>.log`), and runs `cadi_analyze_annual_stats_with_david.m`.
+
+**cadi_compare_with_david.m**               Performs direct file-by-file cross-validation of automated pipeline outputs (`*_ion.mat`) against David's manual scaling dataset (`*_pol.mat`) matched by identical base filenames.
+* Extraction & Success Rate: Safely extracts reference peak parameters (`foF2`, `hmF2`, `ScaleHt`, `SlabT`) and pipeline POLAN outputs (`polanRes`, `ScaleR_polan`), reporting overall and matched inversion success percentages.
+* Statistical Metrics & Scatter Panel: Computes `Bias`, `MAE`, `RMSE`, and Pearson `R` for all four parameters, prints a summary table to the console, and exports a 2x2 regression scatter plot (`CADI_Validation_Regression_vs_David.png`) with ideal 1:1 and linear fit lines.
+
+**run_cadi_compare_with_david.m**           Execution wrapper script that sets input/output directory paths, initializes `diary` logging to `CADI_Validation_Log.txt`, and executes `cadi_compare_with_david.m` inside a `try/catch` block.
+
+## HISTOGRAM-BASED foF2-ONLY AUTOSCALING (BASED ON LYNN, 2018)
+
+**run_cadi_histogram_fof2_eval.m**           Self-contained implementation, threshold calibration, and benchmark evaluation of the Lynn (2018) histogram-based `foF2`-only autoscaling method on the independent 10% CADI test split (5,239 sessions) in read-only mode.
+* Dual-Input & Polarization Processing: Loads paired filtered (`*.mat`) and raw (`*o.mat`) 3-channel CADI tensors (`192x96x3`: Amplitude, O-mode, X-mode) alongside reference `Y_mask` ground truth from `splitData`.
+* Height Gating & Exact Magnetoionic Shift: Integrates F-region frequency histograms strictly within `180–550 km` (excluding E/Es layers below `130 km`) and maps X-mode histograms onto the O-mode frequency axis via the exact magnetoionic relation $f_x = 0.5\left(f_H + \sqrt{f_H^2 + 4 f_o^2}\right)$ using station-specific electron gyrofrequencies ($f_H \approx 1.50\text{–}1.59\text{ MHz}$).
+* Multi-Mode & Threshold Sweep Evaluation: Tests four histogram modes (`O+X Combined`, `O-only`, `X-only shifted`, `Amp-only shifted`) across a 7-step relative threshold sweep (`0.10` to `0.40`, `min_abs_power = 0.30`) combined with two sequential Lynn (2018) decision filters (4-neighbor mean check and 7-point moving median) to suppress noise spikes without shifting the critical frequency edge.
+* Metrics & Diagnostic Export: Prints a full comparison table (`Detection Rate`, `MAE`, `RMSE`, `Bias`, `R`) to the Command Window and exports two PNG figures: a 6-panel diagnostic gallery (`CADI_Histogram_foF2_Examples.png`, rendered on the logarithmic frequency grid via `pcolor`) and a summary error/scatter plot (`CADI_Histogram_foF2_Summary.png`) for direct comparison against U-Net.
+
+## OBLIQUE-TO-VERTICAL IONOGRAM TRANSFORMATION
+
+**cadi_warp_oblique_matrix.m**              Transforms a 2D oblique ionogram intensity matrix (in dB) into an equivalent vertical ionogram matrix at the path midpoint using inverse coordinate mapping (Breit-Tuve and Martyn's equivalence theorems).
+* Geometry & Curvature Models: Supports both spherical Earth (`'spherical'`, default, $R_E = 6371.2\text{ km}$ with modified secant-law curvature correction `k_corr = 1.08`) and flat Earth (`'flat'`) backward mapping for any great-circle Tx–Rx ground distance `D_km`.
+* Flexible Path Axis Handling: Accommodates oblique ionograms indexed either by half-path / apparent range $R' = P'/2$ (`is_half_path = true`, default) or by total group path $P'$ (`is_half_path = false`).
+* Grid Resampling & Masking: Projects the oblique matrix onto a target equivalent vertical grid (`f_vert_grid`, `h_vert_grid`, e.g., the standard `192x96` CADI U-Net grid) via 2D linear interpolation (`interp2`), filling out-of-bounds and non-physical beyond-horizon regions ($k \cdot \sin\phi_0 \ge 0.995$) with the minimum noise floor, and returns the warped matrix along with lookup maps (`f_ob_map`, `p_ob_map`).
+
+**oblique_to_vertical.m**                   Converts a 1D oblique ionogram trace `(f_ob, P')` into an equivalent vertical ionogram trace `(f_vert, h'_vert)` and reflection-layer incidence angles (`phi0_deg`) using Breit-Tuve and Martyn's equivalence theorems.
+* Geometry & Curvature Models: Implements both spherical Earth with the modified secant law (`'spherical'`, default `k_corr = 1.08` for 500–700 km paths such as Blissville–Newton or Resolute–Eureka) and flat Earth (`'flat'`, `k_corr = 1.0`) approximations.
+* Trace Filtering & Lower-Ray Selection: Removes `NaN` entries and non-physical points where group path $P' \le D + 2.0\text{ km}$, truncates the trace at the maximum oblique frequency (MUF nose) to retain the lower-ray branch, and outputs the equivalent vertical trace sorted in ascending frequency order.
