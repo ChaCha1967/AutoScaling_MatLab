@@ -99,7 +99,7 @@
 * Training & Split Summary: Loads `trainedNet`, `trainInfo`, and `splitData` from each model `.mat` file, printing dataset split counts, stopping reason, total epochs/iterations, final training loss, and best/final validation loss.
 * First Conv2D Channel Weight Analysis: Extracts weights from the first `Convolution2DLayer` (`Encoder-Stage-1-Conv-1`), computes per-channel `L2`, `L1`, and `RMS` norms along with relative percentage shares (`L2%`, `L1%`), and reports aggregated `Filtered (Ch 1–3)` vs. `Raw (Ch 4–6)` weight contributions for the 6-channel model.
 
-## PROCESSING ANY RAW CADI *.md2 FILES (INCLUDING NOT SCALED BY DAVID) USING U-NET TRAINED NETWORK
+## AUTOMATED 5-STAGE CADI PROCESSING PIPELINE (U-NET + POLAN)
 
 **cadi_stage1_md2_to_mat.m**                  Stage 1 of the CADI pipeline: Scans, unzips (.gz to .md2 without deleting), filters by datetime range, and extracts raw ionogram matrices into *_ion.mat files using CADI_data_iono_reader_mtrx.
 
