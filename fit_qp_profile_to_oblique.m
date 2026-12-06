@@ -61,8 +61,23 @@ function fit_res = fit_qp_profile_to_oblique(f_obs, p_obs, D_km, is_half_path, p
     p0 = min(max(p0, lb + 1e-2), ub - 1e-2);
 
     % 3. Nelder-Mead optimization (no extra toolbox required)
+    hist_iter   = [];
+    hist_feval  = [];
+    hist_cost   = [];
+    hist_params = [];
+
+    function stop = record_history(x_cur, optimValues, state)
+        stop = false;
+        if strcmp(state, 'iter')
+            hist_iter(end+1, 1)   = optimValues.iteration;  %#ok<AGROW>
+            hist_feval(end+1, 1)  = optimValues.funccount;  %#ok<AGROW>
+            hist_cost(end+1, 1)   = optimValues.fval;       %#ok<AGROW>
+            hist_params(end+1, :) = x_cur(:)';              %#ok<AGROW>
+        end
+    end
+
     opts = optimset('Display', 'off', 'MaxIter', 250, 'MaxFunEvals', 600, ...
-                    'TolX', 1e-3, 'TolFun', 1e-3);
+                    'TolX', 1e-3, 'TolFun', 1e-3, 'OutputFcn', @record_history);
 
     t_start = tic;
     cost_fn = @(p) oblique_cost_function(p, f_fit, p_fit, D_km, is_half_path, R_E, lb, ub, MOF_obs);
@@ -97,7 +112,10 @@ function fit_res = fit_qp_profile_to_oblique(f_obs, p_obs, D_km, is_half_path, p
     fit_res.cost        = fval;
     fit_res.exitflag    = exitflag;
     fit_res.iterations  = output.iterations;
+    fit_res.funcCount   = output.funcCount;
     fit_res.elapsed_sec = elapsed_s;
+    fit_res.history     = struct('iter', hist_iter, 'funcCount', hist_feval, ...
+                                 'cost', hist_cost, 'params', hist_params);
     fit_res.art_fit     = art_fit;
 end
 
