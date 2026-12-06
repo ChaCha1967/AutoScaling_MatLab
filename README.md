@@ -180,6 +180,10 @@
 
 **run_process_oblique_ionograms_methodA.m** Execution wrapper script for `process_oblique_ionograms_methodA.m` with path configuration, POLAN/geometry parameters (Blissville–Newton, `D = 520 km`), height cutoff (`h_max_km = 450 km`), and automated timestamped `diary` logging.
 
+**run_methodA_batch_blissville_newton.m**   Resumable high-throughput Method A batch runner for the full Blissville–Newton raw archive (`N:\Data_Blissville-Boston\Matlab_data_not_done`, ~15,800 files across daily `YYYY-MM-DD` subfolders).
+* Directory Mirroring & Resume: Strictly excludes the nested output root (`done`) and non-raw `.mat` files (`*_ion.mat`, `*_pol.mat`, `cadi_unet_*`), mirrors daily folders into `done\<YYYY-MM-DD>\`, skips already-completed `*_ion.mat` / `*_ion.png` pairs on resume, and isolates per-file errors into a dedicated error log alongside a timestamped `diary` log.
+* Throughput & Headless Rendering: Auto-resolves `cadi_unet_1ch_mixed.mat`, precomputes constant `192x96` spherical warp maps once (exact match to `cadi_warp_oblique_matrix.m`), adapts dynamically to variable raw `(freq, hght)` grids, and reuses a single invisible figure (`Visible='off'`) with periodic reset (`fig_reset_every = 500`) to avoid UI focus stealing during 15,000+ PNG exports.
+
 **cadi_interactive_oblique_scaler.m**       Interactive 4-panel MATLAB GUI for manual scaling and ground-truth mask annotation of oblique ionograms on the equivalent vertical CADI grid (for U-Net transfer learning / fine-tuning).
 * Interactive Annotation: Supports peak-snapping point placement (LMB), undo (RMB), multi-segment trace gaps (`Space`), scroll-wheel mask thickness control, POLAN inversion preview (`Enter`), empty/bad-ionogram finalization, and bidirectional file navigation (`Left`/`Right` arrows).
 * Tensor Validation & Persistence: Displays the broadened `[0, 1]` input tensor, masked tensor validation view, native oblique ionogram, and raw equivalent vertical ionogram; supports Smart Resume (starts at the first unannotated file) and saves `X_tensor_1ch`, `unet_mask`, `img_vert_raw`, manual clicks, and POLAN profiles into `*_ion.mat`.
