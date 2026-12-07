@@ -7,57 +7,53 @@
 
 ## ADDITIONAL SCRIPTS
 
-**CADI_site_mtrx.m**                        Returns a structure containing station-specific configuration parameters for CADI ionosonde sites, including geographic coordinates, geophysical constants, antenna polarities, spacings, azimuths, and phase corrections. 
+**CADI_site_mtrx.m**                        Function (`siteStruct = CADI_site_mtrx(sStation)`) returning station-specific CADI ionosonde parameters for `'CA'` (Cambridge Bay), `'EU'` (Eureka), `'HA'` (Hall Beach), `'PO'` (Pond Inlet), and `'RB'` (Resolute Bay, also the `otherwise` fallback): site `code`/`name`, geographic coordinates (`gdlon`/`gdlat` in rad), magnetic dip (`magdip` in deg), electron gyrofrequency (`gyrofreq` in MHz), antenna indices/polarities (`antennax`, `polarity`), spacings (`separation` in m), array `azimuth` (rad), and NS/EW phase corrections (`phasecorrectionNS`/`EW` in rad).
 
-**CustomColormap.m**                        Create custom colormap for polarization ionograms
+**CustomColormap.m**                        No-argument function (`customCmap = CustomColormap()`) returning a `256x3` RGB colormap over `[-180°, +180°]` for polarization ionograms, linearly interpolating 6 phase nodes (`-180°`, `-90°`, `-0.001°`, `+0.001°`, `+90°`, `+180°`) from pale pink through dark red (`-90°`) to pale blue through dark blue (`+90°`) with a sharp transition at `0°`.
 
-**sync_cadi_data.m**                        Script to synchronize and extract matching .pol and .md2.gz files Includes hierarchical scanning, dual logging, and a final summary table
+**sync_cadi_data.m**                        Standalone synchronization script scanning `N:\cadi_scaling\<Station>\<YYYY>\*.pol` (4-digit years), parsing CADI `.pol` filenames to locate matching `.md2.gz` archives under `N:\cadi`, copying `.pol` and `gunzip`ping `.md2.gz` to `.md2` into `N:\cadi_synced\<ST>\<YYYY>\` (skipping pairs already present), with dual console/file logging (`sync_pol_md2.log`) and a final per-station/year summary table.
 
-**parse_polan_file_synced.m**               Parses text-based POLAN output files (.pol), extracts session headers, input virtual heights, peak characteristics (foF2, hmF2), real heights, and calculation coefficients, and saves the structured data into a .mat file.
+**parse_polan_file_synced.m**               Function (`records = parse_polan_file_synced(filepath, filename)`) implementing a 7-state parser for text-based POLAN output files (`.pol`), extracting session headers (`DateID`, `Station`, `FH`, `Dip`, `Amode`, `Valy`, `List`, `Time`, `DT`, `Start`), input virtual heights (`InputData`, $h' > 0$), POLAN diagnostic/error lines (`*****`, `>>>>>`, `#`), F2 peak parameters (`Peak.foF2` in MHz, `Peak.hmF2` in km), true-height profiles (`RealHeights`, $f < 30\text{ MHz}$ and $h > 50\text{ km}$), and `Coefficients`, saving `records` to `<base>_pol.mat` in the same folder.
 
-**run_parse_polan_synced.m**                Batch processes all .pol files in the given directory tree Extracts data to .mat. If plot_flag == 1, also generates and saves PNG plots
+**run_parse_polan_synced.m**                Batch function (`run_parse_polan_synced(filepath, fscale, hm, fm, plot_flag)`) recursively scanning `**/*.pol` under `filepath`, converting each file to `*_pol.mat` via `parse_polan_file_synced`, logging progress (`sync_mat_png.log`) and POLAN error flags (`sync_err.log`), and when `plot_flag == 1` exporting two hidden-figure PNGs per file (auto-scaled and fixed `[fm, hm]` bounds, with `_err` and `_lin` suffixes as applicable) for record 1.
 
-**run_pol.m**                               run run_parse_polan_synced() function
+**run_pol.m**                               One-line execution script invoking `run_parse_polan_synced('N:\cadi_synced\RB', 'log', [50, 510], [0.5, 19], 0)` to batch-parse `.pol` files to `*_pol.mat` without PNG plotting.
 
 
 ## READING & PROCESSING CADI RAW DATA (md2)
 
-**CADI_data_iono_reader_mtrx.m**            Function [CADI Data Reader] for extraction of all ionograms existed in md2 file as a structure and in addition prepare matrices for selected ionograms contained in in md2 file and save extracted data as *_ion.mat file
+**CADI_data_iono_reader_mtrx.m**            Binary CADI `.md2` reader (`[headerStruct, recordsStruct, siteStruct] = CADI_data_iono_reader_mtrx(sDataPathBase, sStation, Year, Month, Date, Hour, sFileType, OutYN, time_min)`) parsing header/frequency/height metadata (`dheight = 3` km) and station parameters via `CADI_site_mtrx`. Extracts `4 x nheights x nfreqs` complex `ionoIQ`, `GainNoise`, `DT`, `headerStruct`, and `siteStruct` into minute-level `*_ion.mat` files for minutes in `time_min`; when `OutYN == 1`, also populates full `recordsStruct` (`DFSbinStruct`/`ReImStruct`) and saves an hourly combined `*_ion.mat` (note: calls `fclose('all')` on exit).
 
-**CADI_process_iono_mtrx.m**                Script that use CADI_data_iono_reader_mtrx() for reading and plotting ionograms using CADI data (*.md2 file) extracting all ionograms existed in md2 file as a structure and in addition prepare matrices for selected ionograms contained in in md2 file
+**CADI_process_iono_mtrx.m**                Standalone single-hour extraction script invoking `CADI_data_iono_reader_mtrx` with hardcoded settings (`n:\cadi_synced\`, `'HA'`, `2009-07-24 23 UT`, `OutYN = 0`, `time_min = 0:5:55`) to write minute-level `*_ion.mat` files (no plotting).
 
-**CADI_process_iono_mtrx_station_year.m**   Script that use CADI_data_iono_reader_mtrx() for reading and plotting one year of ionograms using CADI data (*.md2 file) extracting all ionograms existed in md2 files  as a structure and in addition prepare matrices for selected ionograms contained in in md2 file
+**CADI_process_iono_mtrx_station_year.m**   Standalone annual batch extraction script scanning `<sDataPathBase>\<sStation>\<YYYY>\*.md2` (configured for `N:\cadi_add\`, `'RB'`, `2009`, `OutYN = 0`, `time_min = 0:5:55`), parsing month/day/hour from each filename, and calling `CADI_data_iono_reader_mtrx` inside a `try/catch` loop to generate minute-level `*_ion.mat` files (no plotting).
 
-**remove_cadi_interference.m**              Removes vertical noise lines from CADI ionograms. The input M_raw must be the original numerical matrix in dB (no NaNs).
+**remove_cadi_interference.m**              Function (`M_clean = remove_cadi_interference(M_raw, spike_thresh_dB, min_vertical_span, dBthr)`) removing solid vertical interference lines from a 2D dB ionogram matrix `M_raw` (no NaNs) using a 5-column horizontal moving median (`movmedian`), flagging columns with more than `min_vertical_span` pixels exceeding `spike_thresh_dB` above the local median, replacing only flagged spike pixels with the median reference, and applying optional `dBthr` NaN-thresholding (`dBthr > 0`).
 
-**remove_cadi_interference_v2.m**           Removes solid and dashed vertical noise lines V2 (default function for ionogram filtering)
+**remove_cadi_interference_v2.m**           Default vertical interference filter (`M_clean = remove_cadi_interference_v2(M_raw, spike_thresh_dB, min_extent, min_count, dBthr)`) removing both solid and dashed vertical noise lines via a 5-column horizontal median top-hat filter and vectorized `accumarray` checks (`extent > min_extent` and `counts >= min_count`), replacing only spike pixels in flagged columns and applying optional `dBthr` NaN masking.
 
 
 ## PROCESSING CADI DATA TOGETHER WITH DAVID'S PROFILES from *.pol FILES
 
-**CADI_remove_ion_mat_pol_station_year.m**  Scans a directory to synchronize and clean up data archives by identifying and deleting orphaned/asynchronous .pol and minute .mat files that lack corresponding pairs, ensuring archive integrity.
+**CADI_remove_ion_mat_pol_station_year.m**  Standalone non-recursive archive cleanup script (configured for `N:\cadi_synced\RB\2009`) that cross-checks `*.pol` files against 10-character minute `*_ion.mat` files (sparing 8-character hourly summaries) and deletes orphaned/unpaired `.pol` and minute `*_ion.mat` files.
 
-**update_pol_records_from_text.m**          Scans PolPath for *.pol files, extracts ScaleHt and SlabT, finds paired *_pol.mat files, updates records. Peak to include foF2, hmF2, ScaleHt, SlabT, and saves them back. Failures are logged to pol_update_fail.log in the root of PolPath.
+**update_pol_records_from_text.m**          Function (`update_pol_records_from_text(PolPath)`) recursively scanning `PolPath\**\*.pol` to parse non-negative `ScaleHt` and `SlabT` values from POLAN text files, updating `records.Peak` (`foF2`, `hmF2`, `ScaleHt`, `SlabT`) in each paired `*_pol.mat` (`-v7.3`), and logging failures to `pol_update_fail.log` (auto-deleted if zero failures occur).
 
-**Plot_CADI_ion_im2PNG.m**                  Batch processes CADI ionosphere data files (*_ion.mat) and files with scaled and real-height (POLAN) ionospheric profiles (*.pol) provided by David and converted to (*_pol.mat), applies multi-antenna interference filtering and phase analysis, saves processed matrices back to files, and exports comprehensive 20-panel diagnostic ionogram plots with profiles as high-resolution PNG images.
+**Plot_CADI_ion_im2PNG.m**                  Standalone batch script (configured for `'RB'` in `N:\cadi_add\RB\2009`) processing paired minute `*_ion.mat` and reference `*_pol.mat` files via `remove_cadi_interference_v2` (`spike_thresh_dB = 2`, `min_extent = 35`, `min_count = 10`, `dBthr = 3`), 3-of-4 antenna coincidence voting, and polarity-adjusted phase differences. When `save_mtrx_flag == 1`, appends a 13-layer `ion_dat` array and `siteStruct` to `*_ion.mat`; when `plot_flag == 1`, renders a 20-panel (`4x5`) visible diagnostic figure (raw/filtered amplitudes, raw/filtered phase differences, and 20°-bin phase histograms with overlaid `ScaleV`/`ScaleR`) and saves screen-resolution PNGs (`_a`/`_asv`/`_asvr.png`) via `getframe` + `imwrite`.
 
+**cadi_visualize_from_mat.m**               Batch visualization function (`success = cadi_visualize_from_mat(out_filepath, use_filtered)`) scanning a directory tree (or single `.mat` file; opens `uigetdir` if omitted) of unified `192x96x3` CADI dataset `.mat` files, excluding `*_ion.mat`/`*_pol.mat` and selecting filtered `*.mat` (`use_filtered = true`, default) or original noisy `*o.mat` (`false`).
+* Pre-Initialized 3-Panel Layout: Trims tensors/masks to `(H_orig, W_orig)` and reuses figure/surface handles to render (1) Ch 1 amplitude (`parula(256)` with white zero floor), (2) high-contrast O-mode (blue) / X-mode (red) RGB composite (95th-percentile scaled, gamma `0.55`), and (3) RGB composite overlaid with the `Y_mask` contour and reference `david_pts_virtual` trace on a log-frequency axis.
+* Automated Export: Extracts session timestamps from `obs_datetime` or CADI filenames and exports 150-DPI `.png` figures via `exportgraphics` alongside each source `.mat` file.
 
-**cadi_visualize_from_mat.m**               Performs rapid batch visualization of unified CADI ionogram dataset `.mat` files across a complete directory tree. 
-* Performance Optimization: Pre-initializes graphics handles (figures, axes, and surface objects) once prior to execution, significantly accelerating rendering speed across large datasets.
-* Flexible Source Selection: Automatically scans folders, filters out raw files (`_ion.mat`, `_pol.mat`), and allows switching between filtered datasets and original noisy recordings (`*o.mat`) via a logical flag.
-* Professional Layout: Renders a 3-panel professional figure featuring an amplitude power ionogram (with custom colormap), separated O-mode (blue) and X-mode (red) traces, and a mask contour combined with David's reference profile.
-* Automated Export: Automatically extracts session dates and times from filenames or metadata, updates plot titles dynamically, and exports high-resolution `.png` figures directly alongside source `.mat` files.
+**run_cadi_visualize_from_mat.m**          Single-command wrapper script calling `cadi_visualize_from_mat('n:\cadi_synced_out_orig\RB', 0)` to batch-visualize original noisy (`*o.mat`) dataset files.
 
-**run_cadi_visualize_from_mat.m**          A lightweight execution wrapper script configured to launch the batch visualization pipeline (`cadi_visualize_from_mat.m`) with predefined target directories and visualization parameters (such as targeting original noisy recordings).
-
-**cadi_visualize_from_mat_single.m**       Provides an interactive, single-file visualization tool for detailed manual inspection of individual CADI dataset samples.
-* Interactive Selection: Prompts the user via a graphical file dialog (`uigetfile`) to select any unified CADI sample `.mat` file.
-* Advanced Visual Styling: Employs a non-linear logarithmic frequency axis with customized tick marks, full bounding boxes, and enlarged typography tailored for presentations and technical reports.
-* High-Contrast Mode Blending: Converts multi-channel tensor data into vivid high-contrast RGB composites, mapping true O-modes to deep blue shades and X-modes to deep red shades on a clean white background.
+**cadi_visualize_from_mat_single.m**       Interactive display-only visualization function (`success = cadi_visualize_from_mat_single()`) prompting via `uigetfile` for a unified 3-channel CADI `.mat` file, strictly validating all 7 required fields (`X_tensor`, `Y_mask`, `f_grid`, `h_grid`, `H_orig`, `W_orig`, `david_pts_virtual`), trimming to `(H_orig, W_orig)`, and displaying a presentation-styled 3-panel figure (Amplitude, O/X RGB composite with 95th-percentile gamma-`0.55` scaling, and Mask contour + reference virtual trace) on a log-frequency axis without file export.
 
 ## POLAN MATLAB CODE PORTED FROM FORTRAN & COMPARE DAVID'S REAL HEIGHT PROFILE WITH MATLAB POLAN CALCULATION
 
-**polan_fortran_exact.m**                   Exact 1-to-1 line-by-line MATLAB translation of Titheridge's Fortran-77 POLAN source files: polan.f, polsin.f, polsub.f, and polmis.f.
+**polan_fortran_exact.m**                   Exact 1-to-1 MATLAB port of Titheridge's Fortran-77 POLAN true-height inversion suite (`polan.f`, `polsin.f`, `polsub.f`, `polmis.f`) with signature `[outStruct, FV, HT, QQ, N] = polan_fortran_exact(fv_in, ht_in, fb, dip, start_val, amode, valley, list_flag)`.
+* Parameters & Physical Model: Defaults `fb = 1.40` MHz (gyrofrequency), `dip = 80.0°`, `start_val = 0.0`, `amode = 0.0`, `valley = 10.0` (monotonic / no valley), `list_flag = 0`; uses Earth radius `6371.2` km in dipole $f_H(h)$, 5/12/17-point Gauss–Legendre quadrature, and unclamped Fortran scale-height updates.
+* MATLAB Enhancements & Outputs: Auto-appends a peak terminator `[fv_in(end) + 0.05, 0.0]` when `ht_in(end) >= 10` km, dynamically expands array dimension past `NDIM = 399`, adds NaN-safe guards in `sub_peak`, and unpacks `outStruct` (`foF2` [MHz], `hmF2` [km], `H_scale` [km], `TEC` [$10^{15}\text{ el/m}^2$], `f_real`/`h_real`, 3-point Chapman `f_topside`/`h_topside`, `Ne_cm3` [$1.24\times 10^4 f^2\text{ cm}^{-3}$], and `status`).
 
 **batch_validate_polan.m**                  Performs batch processing, validation, and comparative analysis of MATLAB POLAN inversion results against reference dataset files (`*_pol.mat`).
 * Recursive Search & Organization: Recursively scans `InPath` for all `*_pol.mat` files and replicates the folder hierarchy in `OutPath`.
@@ -72,23 +68,25 @@
 
 ## PREPARE DATA FOR TRAINING, TRAINING, EVALUATING, VISUALIZING
 
-**process_cadi_pair.m**                     Loads a pair of CADI _ion.mat and _pol.mat files, resamples/pads them to a standardized 3-channel tensor (192x96x3) and binary logical mask (192x96), extracts virtual/real profiles and F2 peak parameters from POLAN records.
+**process_cadi_pair.m**                     Function (`[X_tensor, Y_mask, f_grid_padded, h_grid_padded, H_orig, W_orig, roi_bbox, david_pts_virtual, david_pts_real, Peak_foF2, Peak_hmF2, is_valid] = process_cadi_pair(ion_filepath, pol_filepath, nCell_Y_mask, dirCell_Y_mask, use_filtered)`) loading a paired `*_ion.mat` and reference `*_pol.mat`, zero-padding (or truncating, without resampling) onto a standardized `192x96x3` `single` tensor (`3.0` km linear height extension, logarithmic frequency extension in MHz) and `192x96` `logical` mask. Zeros clutter below `85` km, normalizes 4-antenna mean amplitude `[0, 50]` dB to `[0, 1]` (Ch 1), weights O/X-mode channels via $\pm\sin(\Delta\phi)$ on NE/SW phase pairs (`use_filtered = true` default selects filtered slices `5:8, 11, 12`; `false` selects raw slices `1:4, 9, 10`), and rasterizes `david_pts_virtual` with directional dilation (default `nCell = 2`, `dirCell = -1`).
 
-**cadi_out_pair2mat.m**                     Batch processes CADI ionogram and polarization files, saving all required tensors, masks, grids, real profiles and peaks into unified .mat files required for net training purposes. This function uses process_cadi_pair() function.
+**cadi_out_pair2mat.m**                     Batch dataset builder (`unprocessed_count = cadi_out_pair2mat(ion_filepath, pol_filepath, out_filepath, nCell_Y_mask, dirCell_Y_mask, use_filtered)`) recursively pairing `*_ion.mat` and reference POLAN `*_pol.mat` files via `process_cadi_pair`, mirroring relative folders under `out_filepath`, saving 14 unified training variables (`X_tensor`, `Y_mask`, `f_grid`, `h_grid`, `H_orig`, `W_orig`, `roi_bbox`, `david_pts_virtual`, `david_pts_real`, `Peak_foF2`, `Peak_hmF2`, and dilation/filter flags) in `-v6` format as `<ID>.mat` (filtered) or `<ID>o.mat` (raw noisy), and logging skipped/invalid files to `cadi_processing_log[_orig].txt`.
 
-**run_cadi_out_pair2mat.m**                 Run cadi_out_pair2mat() twice to batch-convert paired *_ion.mat and *_pol.mat files into standardized 192x96x3 training tensors (filtered and original noisy) as well as prepare and save all variables required for cadi_train_unet(). 
+**run_cadi_out_pair2mat.m**                 Wrapper script calling `cadi_out_pair2mat` twice (`use_filtered = true` and `false`, `nCell_Y_mask = 2`, `dirCell_Y_mask = -1`, configured for `N:\cadi_synced` to `N:\cadi_synced_out_test`) to build paired filtered (`*.mat`) and original noisy (`*o.mat`) training datasets.
 
-**cadi_train_unet.m**                       Trains a U-Net deep learning model in MATLAB R2026b using trainnet for ionogram O-mode trace segmentation.
+**cadi_train_unet.m**                       U-Net training function (`[trainedNet, trainInfo, splitData] = cadi_train_unet(dataset_dir, model_out_path, strategy)`) for O-mode trace segmentation in MATLAB R2026b using `trainnet`.
+* Input Strategies & Splits: Supports 8 strategies (`6ch_combined` [default], `3ch_two_stage`, `3ch_mixed`, `3ch_noisy_only`, `3ch_filtered`/`3ch_filtered_only`, `1ch_mixed`, `1ch_noisy_only`, `1ch_filtered`/`1ch_filtered_only`) over paired `*.mat` / `*o.mat` sessions split 80%/10%/10% (`rng(42, 'twister')`).
+* Architecture & Training: Builds an `EncoderDepth = 4` `dlnetwork` U-Net (`Normalization = 'none'`, 1-channel `1x1` conv + `sigmoidLayer`), trains with custom `0.5*Dice + 0.5*BCE` loss, Adam (`MiniBatchSize = 32`, piecewise LR drop `0.2`, `ValidationPatience = 8`, `OutputNetwork = 'best-validation-loss'`, GPU), and saves `trainedNet`, `trainInfo`, `splitData`, `strategy`, and `input_size` (`-v7.3`).
 
-**run_cadi_train_unet.m**                   run cadi_train_unet() function
+**run_cadi_train_unet.m**                   End-to-end execution script configured for `'1ch_noisy_only'` on `N:\cadi_synced_out` (with `diary` logging to `Train_1ch_noisy_only.log`) that trains the model via `cadi_train_unet`, then automatically chains into `run_cadi_evaluate_model_profile` and `run_cadi_run_pipeline`.
 
-**cadi_evaluate_model.m**                   Evaluates the trained U-Net model on the held-out 10% test split (use trained *.mat file)
+**cadi_evaluate_model.m**                   Held-out 10% test-set evaluation function (`evalResults = cadi_evaluate_model(model_path, threshold, min_blob_size)`, defaults `0.5`, `15` px) running batched (`batch_size = 64`, GPU/CPU) inference for 6-channel and 3-channel models (does not support `1ch_*` models), computing Dice, IoU, and `foF2` error metrics (MAE, MedAE, RMSE, Bias, Detection Rate, tolerance percentages), saving `<model>_eval_results.mat` (`-v7.3`), and opening two interactive diagnostic figures (metric histograms/scatter and 6-sample Dice-percentile gallery).
 
-**run_cadi_evaluate_model.m**               run cadi_evaluate_model() function
+**run_cadi_evaluate_model.m**               One-line execution script calling `cadi_evaluate_model('N:/cadi_synced_out/cadi_unet_6ch_combined.mat')` with default thresholds (`threshold = 0.5`, `min_blob_size = 15`).
 
-**cadi_evaluate_model_profile.m**           Evaluates the trained U-Net model on the held-out test split, extracts predicted virtual ionospheric profiles from masks (top, center, or bottom edge), compares them against David's reference virtual profiles (david_pts_virtual), and computes height error metrics (use trained *.mat file).
+**cadi_evaluate_model_profile.m**           Full 6-channel / 3-channel / 1-channel test-set evaluation function (`evalResults = cadi_evaluate_model_profile(model_path, threshold, min_blob_size, edge_choice)`, defaults `0.5`, `15` px, `'top'`; supports `'top'`, `'bottom'`, `'center'`) running batched inference (`batch_size = 64`), computing Dice, IoU, `foF2` metrics, and virtual height MAE/RMSE (km) against `david_pts_virtual` interpolated on a 40-point overlapping-frequency grid, saving `<model>_profile_eval_results.mat` (`-v7.3`), and displaying 1x4 distribution and 2x3 virtual-profile comparison figures.
 
-**run_cadi_evaluate_model_profile.m**       run cadi_evaluate_model_profile() function
+**run_cadi_evaluate_model_profile.m**       One-line execution script calling `cadi_evaluate_model_profile('N:/cadi_synced_out/cadi_unet_1ch_noisy_only.mat', 0.5, 15, 'center')`.
 
 **run_cadi_train_and_evaluate_profile_unet.m** Combined execution wrapper script that sequentially trains a U-Net model using `cadi_train_unet.m` (for a specified input strategy) and immediately evaluates its virtual profile extraction accuracy via `cadi_evaluate_model_profile.m` (`threshold = 0.5`, `min_blob_size = 15`, `edge_choice = 'center'`).
 
@@ -98,33 +96,32 @@
 
 ## AUTOMATED 5-STAGE CADI PROCESSING PIPELINE (U-NET + POLAN)
 
-**cadi_stage1_md2_to_mat.m**                  Stage 1 of the CADI pipeline: Scans, unzips (.gz to .md2 without deleting), filters by datetime range, and extracts raw ionogram matrices into *_ion.mat files using CADI_data_iono_reader_mtrx.
+**cadi_stage1_md2_to_mat.m**                  Stage 1 function (`statusReport = cadi_stage1_md2_to_mat(inBaseDir, outBaseDir, sStation, startDT, endDT, opts)`) recursively scanning `<inBaseDir>\<sStation>\<startYear>` for `.md2.gz` and `.md2` containers overlapping `[startDT, endDT]`, unzipping `.md2.gz` (without deleting source) or copying `.md2` into `<outBaseDir>\<sStation>\<YYYY>`, and extracting minute-level `*_ion.mat` files via `CADI_data_iono_reader_mtrx` (defaults: `minuteStep = 5`, `OutYN = 0`, `sFileType = 'md2'`).
 
-**cadi_stage2_filter_and_tensors.m**          Stage 2 of the CADI pipeline: Scans minute *_ion.mat files within the specified datetime range, applies multi-antenna interference filtering, constructs the 17-layer ion_dat matrix, generates standardized U-Net input tensors, and appends them to the files.
+**cadi_stage2_filter_and_tensors.m**          Stage 2 function (`statusReport = cadi_stage2_filter_and_tensors(outBaseDir, sStation, startDT, endDT, opts)`) processing minute `*_ion.mat` files across `startDT(1):endDT(1)` with `remove_cadi_interference_v2` (`2, 35, 10, 3`), 3-of-4 antenna coincidence voting, and polarity-adjusted phase differences (`CADI_site_mtrx`). Builds the 17-layer `ion_dat` array plus standardized `192x96x3` (`X_tensor_filt`, `X_tensor_orig`) and `192x96x6` (`X_tensor_6ch`) tensors (`< 85` km zeroed, `[0, 50]` dB normalized, $\pm\sin(\Delta\phi)$ O/X channels) and appends them with `siteStruct`, `f_grid`, `h_grid`, `H_orig`, and `W_orig`.
 
-**cadi_stage3_unet_virtual_profile.m**       Stage 3 of the CADI pipeline: Loads the trained U-Net model, runs batched inference on *_ion.mat files, extracts virtual height profile ScaleV_unet and foF2_unet, and appends results.
+**cadi_stage3_unet_virtual_profile.m**       Stage 3 function (`statusReport = cadi_stage3_unet_virtual_profile(outBaseDir, sStation, startDT, endDT, opts)`) auto-detecting 1-, 3-, or 6-channel U-Net models (and filtered vs. raw inputs), running batched GPU/CPU inference (`batchSize = 64`, `threshold = 0.50`, `min_blob_size = 15`, area-significance filtering), extracting virtual height traces (`edge_choice = 'center'`/`'top'`/`'bottom'`) and `foF2_unet`, and appending dynamic `netID`-suffixed outputs (`mask_pred<netID>`, `ScaleV_unet<netID>`, `foF2_unet<netID>`, `unetOpts<netID>`).
 
-**cadi_stage4_polan_inversion.m**            Stage 4 of the CADI pipeline: Loads the U-Net extracted virtual height profile ScaleV_unet, runs Titheridge's POLAN real-height inversion, and appends ScaleR_polan and polanRes.
+**cadi_stage4_polan_inversion.m**            Stage 4 function (`statusReport = cadi_stage4_polan_inversion(outBaseDir, sStation, startDT, endDT, opts)`) reading `ScaleV_unet<netID>`, resolving geomagnetic `(fb, dip)` from `opts`/`siteStruct`/`CADI_site_mtrx`, running `polan_fortran_exact` (defaults: `start_val = 0`, `amode = 0`, `valley = 10`, `list_flag = -10`, `min_pts = 3`), computing equivalent slab thickness `SlabT = (TEC / 0.124) / foF2^2`, and appending `ScaleR_polan<netID>`, `polanRes<netID>`, and `polanOpts<netID>`.
 
-**cadi_stage5_plot_20panel.m**               Stage 5 of the CADI pipeline: Generates and exports comprehensive 20-panel diagnostic ionogram plots with overlaid thin black lines for U-Net virtual profiles and POLAN real-height profiles as PNGs.
+**cadi_stage5_plot_20panel.m**               Stage 5 (Variant 1) function (`statusReport = cadi_stage5_plot_20panel(outBaseDir, sStation, startDT, endDT, opts)`) using a pre-built `4x5` figure (`3300x1350` px) to render raw/filtered 4-antenna ionograms, raw/filtered polarization maps (`CustomColormap`), and Col 5 filtered phase histograms (`20°` bins) overlaid with base-model `ScaleV_unet` (solid) and `ScaleR_polan` (dashed), exporting `<base>_ion_avr.png` via `getframe` + `imwrite`.
 
-**cadi_stage5_plot.m**                       Stage 5 (Variant 2) of the CADI pipeline: Generates and exports to PNG 20-panel diagnostic ionogram plots including cropped U-Net 6-channel tensor visualizations in the 5th column and NE/SW polarization histograms in Row 4 (Cols 1-2).
+**cadi_stage5_plot.m**                       Stage 5 (Variant 2, default) function (`statusReport = cadi_stage5_plot(outBaseDir, sStation, startDT, endDT, opts)`) rendering a pre-built `4x5` diagnostic figure with raw/filtered ionograms, raw/filtered polarization maps, NE/SW phase histograms in Row 4 (Cols 1–2), and cropped `X_tensor_6ch` amplitude and `O - X` difference panels in Col 5 overlaid with base-model `ScaleV_unet` and `ScaleR_polan`, exporting `<base>_ion_avt.png`.
 
-**cadi_run_pipeline.m**                      Master wrapper script to execute all stages of the CADI processing, inversion, and visualization pipeline sequentially with English console and file logging in the root of outBaseDir.
+**cadi_run_pipeline.m**                      Master orchestration function (`pipelineReport = cadi_run_pipeline(inBaseDir, outBaseDir, sStation, startDT, endDT, runStages, stageOpts)`) sequentially executing selected `runStages` (`1:5`) with `diary` logging in `outBaseDir`, propagating `stageOpts.netID` into Stages 3–4 for multi-model appending, and dispatching Stage 5 via `plotVariant` (`'new'` [default], `'old'`, or `'both'`).
 
-**run_cadi_run_pipeline.m**                  MASTER EXECUTION SCRIPT FOR CADI PROCESSING PIPELINE  This script sets up the paths, station parameters, time windows, and executes the complete 5-stage CADI pipeline using cadi_run_pipeline
+**run_cadi_run_pipeline.m**                  Master execution script configuring paths (`N:/cadi/` -> `N:/cadi_proc/`), station/year window (`'RB'`, `2009`), and a multi-model `models` struct array (per-model `.path`, `.netID`, `.runStages`) to run baseline 5-stage processing and/or append additional U-Net + POLAN models via `cadi_run_pipeline`.
 
 ## CADI ANNUAL STATISTICS, U-NET VALIDATION & QUALITY SORTING PIPELINE
 
-**cadi_analyze_annual_stats.m**            Scans all processed `*_ion.mat` files for a full year, compiles an annual summary dataset, computes pipeline coverage statistics and automatic 6-category quality classification, and exports monthly diurnal variation plots and comparative analysis figures  
-* Annual Summary Compilation: Scans minute session files, extracts profile parameters, TEC, and U-Net metrics, saving a consolidated `CADI_Summary_*.mat`  
-* Pipeline Coverage & Statistics: Computes processing success rates, identifying drops between virtual and real profile inversions  
-* Automatic Quality Classification: Categorizes sessions into 6 distinct classes (Good F2 profiles, E/Es misidentifications, jagged profiles, blanketing Es, weak ionosphere/blackout, and missed F-region traces)  
-* Diurnal & Comparative Visualization: Generates 12-panel monthly diurnal plots for foF2, foF2_unet, hmF2, TEC, Scale Height, and Slab Thickness, alongside a direct POLAN vs U-Net foF2 comparison  
+**cadi_analyze_annual_stats.m**            Multi-model annual analysis function (`summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targetYear, opts)`) compiling per-model annual datasets, 6-category quality classifications, diurnal variations, and pairwise model comparisons across all minute `*_ion.mat` files for a year.
+* Multi-Model Compilation & Caching: Scans `*_ion.mat` once across all configured `opts.models` (`netID`, `label`), computes E/F-region tensor metrics, virtual trace geometry/roughness, and scaled `TEC = tecScaleFactor * 0.00124 * SlabT * foF2^2` (TECU), saving/loading `CADI_Summary_<Station>_<Year>_<safeLabel>.mat` (`-v7.3`).
+* Automatic 6-Category Quality Classification: Assigns each session to Category 1 (Good F2), 2 (E/Es as F2), 3 (Jagged/Unrealistic), 4 (Blanketing Es), 5 (Weak/Blackout), or 6 (Missed F2) and reports `ScaleV`/`ScaleR` coverage statistics.
+* Diurnal, Correlation & Pairwise Exports: Exports 15-minute binned monthly median/IQR diurnal figures (150 DPI) for 4 parameters (`foF2`, `hmF2`, `TEC`, `SlabT`) in two groups (Category 1 only and Categories 1–3 `_AllExtracted`), a multi-model `foF2_unet` vs. POLAN `foF2` correlation figure, and (for multiple models) pairwise Base-vs.-Compared 7x7 category confusion heatmaps, 2x2 error histograms, 2x2 scatter regressions, and 12-panel diurnal IQR comparisons.
 
-**run_cadi_analyze_annual_stats.m**         Execution wrapper script that sets up base directories, station codes, and target years, initializes automated `diary` logging, and executes the annual statistics pipeline.  
+**run_cadi_analyze_annual_stats.m**         Execution wrapper script configured for `'RB'` (`2009`, `outBaseDir = 'N:/cadi_proc/'`, `forceRebuild = false`, `tecScaleFactor = 1.0`) defining 8 U-Net model variants in `opts.models`, initializing `diary` logging (`CADI_Stats_<Station>_<Year>_MultiModel.log`), and invoking `cadi_analyze_annual_stats`.
 
-**cadi_sort_png_by_category.m**             Sorts and moves generated session PNG plots into category-specific subdirectories (categories 1 to 6 mapped to `YYYY_01` through `YYYY_06` folders) based on the automatic quality classification results.
+**cadi_sort_png_by_category.m**             Organization function (`moveReport = cadi_sort_png_by_category(outBaseDir, sStation, targetYear, summaryData, opts)`) locating session `_ion_avt.png` (or fallback `_ion_avr.png`) plots and sorting them according to 5 `opts.moveMode` options: `1` move to 6 category folders (`YYYY_01`–`YYYY_06`), `2` copy to category folders, `3` copy to 12 monthly folders (`YYYY_png\01`–`12`) then move to category folders, `4` move to monthly folders, or `5` copy to monthly folders.
 
 **run_cadi_sort_png_by_category.m**         Execution wrapper script for `cadi_sort_png_by_category.m` with `opts.moveMode` configuration and automated `diary` logging. Automatically loads the existing `CADI_Summary_<Station>_<Year>.mat` (or runs `cadi_analyze_annual_stats.m` if missing) before sorting PNG plots into category folders.
 
@@ -138,7 +135,7 @@
 
 ## COMPARE CADI ANNUAL STATISTICS OBTAINED USING U-NET TRAINED NETWORK & DAVID MANUAL SCALING DATA
 
-**plot_david_annual_stats.m**                 Scans David's manual scaling *_pol.mat files, extracts Peak parameters (foF2, hmF2, SlabT, and calculated TEC), and exports 4 multi-panel figures showing monthly diurnal variations with individual points, mean curves, and median curves.
+**plot_david_annual_stats.m**                 Function (`plot_david_annual_stats(inPath, outBaseDir)`) non-recursively scanning reference `*_pol.mat` files in `inPath`, extracting `records.DT` and `records.Peak` (`foF2`, `hmF2`, `SlabT`), computing `TEC = (SlabT * foF2^2 * 0.124) / 10` (TECU), and exporting four 150-DPI 12-panel (`3x4`) monthly diurnal PNGs (`David_Diurnal_{foF2,hmF2,SlabT,TEC}.png`) showing scatter points plus 15-minute binned (`>= 3` pts/bin), 3-point smoothed mean and median curves.
 
 **compare_pipeline_vs_david.m**             Compares annual automated pipeline results (U-Net + POLAN) against David's manual scaling reference archive (`*_pol.mat`) across a full year.
 * Data Loading & Filtering: Loads `CADI_Summary_<Station>_<Year>.mat` (or triggers `cadi_analyze_annual_stats.m` if missing/rebuilding), filters pipeline sessions to Category 1 (Good F2 profiles), and extracts `foF2`, `hmF2`, `SlabT`, and calculated `TEC` from all reference `*_pol.mat` files.
