@@ -1,7 +1,13 @@
-function cadi_interactive_oblique_scaler(root_data_dir)
+function cadi_interactive_oblique_scaler(root_data_dir, save_png)
 % CADI_INTERACTIVE_OBLIQUE_SCALER (Step 5 - Smart Resume, Gaps & Full Save)
 % Interactive GUI for manual scaling of Equivalent Vertical Ionograms.
-% Features: Tensor View, Smart Resume, Spacebar for Gaps, Raw Matrix saving.
+% Features: Tensor View, Smart Resume, Spacebar for Gaps, Oblique Trace & PNG saving.
+%
+% Inputs:
+%   root_data_dir : Optional root directory of raw oblique *.mat files (dialog if empty).
+%   save_png      : Optional logical flag (default = true). When true, saves a 150-DPI
+%                   <base>_ion.png screenshot of the finalized 4-panel figure alongside
+%                   <base>_ion.mat whenever saving via Right/Left Arrow.
 
     % =====================================================================
     % 1. INITIALIZATION & FILE DISCOVERY (SMART RESUME)
@@ -12,6 +18,11 @@ function cadi_interactive_oblique_scaler(root_data_dir)
             disp('Cancelled by user.');
             return;
         end
+    end
+    if nargin < 2 || isempty(save_png)
+        save_png = true;
+    else
+        save_png = logical(save_png);
     end
 
     all_mat = dir(fullfile(root_data_dir, '**', '*.mat'));
@@ -39,7 +50,7 @@ function cadi_interactive_oblique_scaler(root_data_dir)
         end
     end
     current_file_idx = start_idx;
-    fprintf('Smart Resume: Starting at file %d/%d\n', current_file_idx, num_files);
+    fprintf('Smart Resume: Starting at file %d/%d | Save PNG: %d\n', current_file_idx, num_files, save_png);
 
     % =====================================================================
     % 2. SHARED GLOBALS & CONSTANTS
@@ -223,7 +234,8 @@ function cadi_interactive_oblique_scaler(root_data_dir)
             'mode_str',      mode_str, ...
             'k_corr',        k_corr, ...
             'is_half_path',  is_half_path, ...
-            'polan_params',  polan_params);
+            'polan_params',  polan_params, ...
+            'save_png',      save_png);
 
         if is_empty_finalized
             ion_data.eff_vertical = struct( ...
@@ -348,6 +360,17 @@ function cadi_interactive_oblique_scaler(root_data_dir)
                 false, f_ob_dense, R_ob_dense, f_dense, h_dense, ion_data.real_profile);
         end
         save(out_filepath, '-struct', 'ion_data', '-v7.3');
+
+        if save_png && ~isempty(fig) && isvalid(fig)
+            png_filepath = fullfile(target_folder, sprintf('%s_ion.png', base_name));
+            try
+                drawnow;
+                exportgraphics(fig, png_filepath, 'Resolution', 150);
+                fprintf(' -> Saved PNG to %s_ion.png\n', base_name);
+            catch ME
+                fprintf(' -> [WARN] Failed to save %s_ion.png: %s\n', base_name, ME.message);
+            end
+        end
     end
 
     % =====================================================================
