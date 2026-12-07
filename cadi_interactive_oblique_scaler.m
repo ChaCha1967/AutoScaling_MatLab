@@ -44,7 +44,7 @@ function cadi_interactive_oblique_scaler(root_data_dir)
     % =====================================================================
     % 2. SHARED GLOBALS & CONSTANTS
     % =====================================================================
-    D_km = 520.0; mode_str = 'spherical'; k_corr = 1.08; is_half_path = true;
+    D_km = 520.0; R_E = 6371.2; mode_str = 'spherical'; k_corr = 1.08; is_half_path = true;
     polan_params = [1.43, 70.5, 0.0, 0.0, 10.0, -10];
     clim_range_db = [0, 30];
     clim_range_tensor = [0, 1];
@@ -54,7 +54,7 @@ function cadi_interactive_oblique_scaler(root_data_dir)
     h_grid_cadi = (0 : 3 : 573)';
 
     % Data state
-    base_name = ''; target_folder = '';
+    base_name = ''; target_folder = ''; ut_time_str = '';
     raw_freq = []; raw_hght = []; pwr_cleaned = [];
     img_vert_raw = []; X_tensor_1ch = []; X_norm_2d = [];
     
@@ -104,6 +104,13 @@ function cadi_interactive_oblique_scaler(root_data_dir)
         pwr_raw = double(raw_data.pwr);
         if size(pwr_raw, 1) == numel(raw_freq), pwr_raw = pwr_raw.'; end
         pwr_cleaned = max(0.0, pwr_raw);
+
+        tok = regexp(base_name, '(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})', 'tokens', 'once');
+        if ~isempty(tok)
+            ut_time_str = sprintf('%s-%s-%s %s:%s:%s UT', tok{1}, tok{2}, tok{3}, tok{4}, tok{5}, tok{6});
+        else
+            ut_time_str = base_name;
+        end
 
         % Warp to Vertical
         img_vert_raw = cadi_warp_oblique_core(pwr_cleaned, raw_freq, raw_hght, f_grid_cadi, h_grid_cadi, D_km, mode_str, k_corr, is_half_path);
@@ -186,43 +193,159 @@ function cadi_interactive_oblique_scaler(root_data_dir)
         out_filepath = fullfile(target_folder, sprintf('%s_ion.mat', base_name));
         
         ion_data = struct();
-        ion_data.source_file = [base_name, '.mat'];
+        ion_data.source_file     = [base_name, '.mat'];
+        ion_data.ut_timestamp    = ut_time_str;
         ion_data.processing_date = char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss'));
-        
-        ion_data.f_grid_cadi = f_grid_cadi;
-        ion_data.h_grid_cadi = h_grid_cadi;
+
+        % Native oblique axes & cleaned power (for direct QP-ART overlay / demo_oblique_qp_vs_polan)
+        ion_data.freq_mhz    = raw_freq;
+        ion_data.hght        = raw_hght(:)';
+        ion_data.pwr_cleaned = pwr_cleaned;
+
+        % Standard CADI vertical grid, 1-ch U-Net tensor, and manual mask
+        ion_data.f_grid_cadi  = f_grid_cadi;
+        ion_data.h_grid_cadi  = h_grid_cadi;
         ion_data.X_tensor_1ch = X_tensor_1ch;
-        ion_data.unet_mask = Y_mask_current;
-        
+        ion_data.unet_mask    = Y_mask_current;
+
+        % Raw snapped manual clicks (preserving NaN segment gaps)
         ion_data.manual_f_clicks = f_clicks;
         ion_data.manual_h_clicks = h_clicks;
-        ion_data.config.mask_radius = mask_radius;
-        ion_data.config.pool_params = pool_params;
+
+        % Full geometry, preprocessing, mask, and POLAN configuration
+        ion_data.config = struct( ...
+            'method',        'Manual Interactive Scaling (Equivalent Vertical CADI Grid)', ...
+            'mask_radius',   mask_radius, ...
+            'pool_params',   pool_params, ...
+            'clim_range_db', clim_range_db, ...
+            'D_km',          D_km, ...
+            'R_E',           R_E, ...
+            'mode_str',      mode_str, ...
+            'k_corr',        k_corr, ...
+            'is_half_path',  is_half_path, ...
+            'polan_params',  polan_params);
 
         if is_empty_finalized
-            ion_data.eff_vertical = struct('f_vert_mhz', [NaN], 'h_vert_km', [NaN], 'img_vert_raw', img_vert_raw);
-            ion_data.real_profile = struct('foF2', NaN, 'hmF2', NaN, 'f_real_all', [], 'h_real_all', []);
+            ion_data.eff_vertical = struct( ...
+                'f_vert_mhz',   NaN, ...
+                'h_vert_km',    NaN, ...
+                'phi0_deg',     NaN, ...
+                'img_vert_raw', img_vert_raw);
+
+            ion_data.scaled_oblique = struct( ...
+                'f_ob_mhz',         [], ...
+                'R_ob_km',          [], ...
+                'phi0_deg',         [], ...
+                'f_ob_clicks_mhz',  [], ...
+                'R_ob_clicks_km',   [], ...
+                'phi0_clicks_deg',  [], ...
+                'f_ob_cadi_mhz',    [], ...
+                'R_ob_cadi_km',     [], ...
+                'phi0_cadi_deg',    [], ...
+                'f_ob_seg_mhz',     [], ...
+                'R_ob_seg_km',      [], ...
+                'MOF_oblique_MHz',  NaN, ...
+                'R_min_oblique_km', NaN);
+
+            ion_data.real_profile = struct( ...
+                'foF2', NaN, 'hmF2', NaN, 'H_scale', NaN, 'TEC', NaN, ...
+                'status', 'EMPTY', 'f_virt', [], 'h_virt', [], ...
+                'f_real', [], 'h_real', [], 'f_real_all', [], 'h_real_all', []);
+
+            ion_data.scaled_params = build_manual_scaled_params( ...
+                true, [], [], [], [], ion_data.real_profile);
+
             fprintf(' -> Saved EMPTY profile to %s_ion.mat\n', base_name);
         else
-            % Generate dense trace removing NaNs for saving the spline
-            valid_idx = ~isnan(f_clicks);
-            f_valid = f_clicks(valid_idx); h_valid = h_clicks(valid_idx);
+            % 1. Dense continuous equivalent vertical trace (NaNs removed)
+            valid_idx = ~isnan(f_clicks) & ~isnan(h_clicks);
+            f_valid = f_clicks(valid_idx);
+            h_valid = h_clicks(valid_idx);
             if numel(f_valid) >= 2
-                [f_sorted, sort_idx] = unique(f_valid); h_sorted = h_valid(sort_idx);
+                [f_sorted, sort_idx] = unique(f_valid);
+                h_sorted = h_valid(sort_idx);
                 f_dense = linspace(min(f_sorted), max(f_sorted), 200);
                 h_dense = interp1(f_sorted, h_sorted, f_dense, 'pchip');
             else
-                f_dense = f_valid; h_dense = h_valid;
+                f_dense = f_valid;
+                h_dense = h_valid;
             end
-            
-            % Include img_vert_raw for future augmentations
-            ion_data.eff_vertical = struct('f_vert_mhz', f_dense, 'h_vert_km', h_dense, 'img_vert_raw', img_vert_raw);
+
+            % Forward-map dense virtual trace to oblique (f_ob, R', phi0)
+            [f_ob_dense, R_ob_dense, phi0_dense] = vertical_to_oblique_1d( ...
+                f_dense, h_dense, D_km, mode_str, k_corr, is_half_path);
+
+            % 2. Exact oblique mapping of manual click anchors (preserving NaN gaps)
+            [f_ob_clicks, R_ob_clicks, phi0_clicks] = vertical_to_oblique_1d( ...
+                f_clicks, h_clicks, D_km, mode_str, k_corr, is_half_path);
+
+            % 3. Multi-segment dense oblique trace (preserving NaN gaps, matches Panel 3)
+            [f_ob_seg, R_ob_seg] = build_segmented_oblique_trace( ...
+                f_clicks, h_clicks, D_km, mode_str, k_corr, is_half_path);
+
+            % 4. Exact oblique mapping on standard CADI grid points (1-to-1 with POLAN input, excluding h=0 terminator)
+            if ~isempty(polan_profile) && isfield(polan_profile, 'f_virt') && ~isempty(polan_profile.f_virt)
+                f_cadi_tr = double(polan_profile.f_virt(:)');
+                h_cadi_tr = double(polan_profile.h_virt(:)');
+                keep_cadi = isfinite(f_cadi_tr) & isfinite(h_cadi_tr) & (f_cadi_tr > 0) & (h_cadi_tr >= 50.0);
+                f_cadi_tr = f_cadi_tr(keep_cadi);
+                h_cadi_tr = h_cadi_tr(keep_cadi);
+            elseif numel(f_valid) >= 2
+                [f_sorted, sort_idx] = unique(f_valid);
+                h_sorted = h_valid(sort_idx);
+                f_cadi_tr = f_grid_cadi(f_grid_cadi >= min(f_sorted) & f_grid_cadi <= max(f_sorted));
+                h_cadi_tr = interp1(f_sorted, h_sorted, f_cadi_tr, 'pchip');
+            else
+                f_cadi_tr = f_valid;
+                h_cadi_tr = h_valid;
+            end
+            [f_ob_cadi, R_ob_cadi, phi0_cadi] = vertical_to_oblique_1d( ...
+                f_cadi_tr, h_cadi_tr, D_km, mode_str, k_corr, is_half_path);
+
+            if ~isempty(f_ob_dense)
+                mof_ob_mhz  = max(f_ob_dense);
+                rmin_ob_km  = min(R_ob_dense);
+            else
+                mof_ob_mhz  = NaN;
+                rmin_ob_km  = NaN;
+            end
+
+            ion_data.eff_vertical = struct( ...
+                'f_vert_mhz',   f_dense, ...
+                'h_vert_km',    h_dense, ...
+                'phi0_deg',     phi0_dense, ...
+                'img_vert_raw', img_vert_raw);
+
+            ion_data.scaled_oblique = struct( ...
+                'f_ob_mhz',         f_ob_dense, ...
+                'R_ob_km',          R_ob_dense, ...
+                'phi0_deg',         phi0_dense, ...
+                'f_ob_clicks_mhz',  f_ob_clicks, ...
+                'R_ob_clicks_km',   R_ob_clicks, ...
+                'phi0_clicks_deg',  phi0_clicks, ...
+                'f_ob_cadi_mhz',    f_ob_cadi, ...
+                'R_ob_cadi_km',     R_ob_cadi, ...
+                'phi0_cadi_deg',    phi0_cadi, ...
+                'f_ob_seg_mhz',     f_ob_seg, ...
+                'R_ob_seg_km',      R_ob_seg, ...
+                'MOF_oblique_MHz',  mof_ob_mhz, ...
+                'R_min_oblique_km', rmin_ob_km);
+
             if ~isempty(polan_profile)
                 ion_data.real_profile = polan_profile;
-                fprintf(' -> Saved VALID profile (foF2=%.2f) to %s_ion.mat\n', polan_profile.foF2, base_name);
+                fprintf(' -> Saved VALID profile (foF2=%.2f MHz, MOF_ob=%.2f MHz) to %s_ion.mat\n', ...
+                        polan_profile.foF2, mof_ob_mhz, base_name);
             else
-                ion_data.real_profile = struct('foF2', NaN, 'hmF2', NaN, 'f_real_all', [], 'h_real_all', []);
+                ion_data.real_profile = struct( ...
+                    'foF2', NaN, 'hmF2', NaN, 'H_scale', NaN, 'TEC', NaN, ...
+                    'status', 'NO_POLAN', 'f_virt', f_cadi_tr(:), 'h_virt', h_cadi_tr(:), ...
+                    'f_real', [], 'h_real', [], 'f_real_all', [], 'h_real_all', []);
+                fprintf(' -> Saved VALID trace (no POLAN, MOF_ob=%.2f MHz) to %s_ion.mat\n', ...
+                        mof_ob_mhz, base_name);
             end
+
+            ion_data.scaled_params = build_manual_scaled_params( ...
+                false, f_ob_dense, R_ob_dense, f_dense, h_dense, ion_data.real_profile);
         end
         save(out_filepath, '-struct', 'ion_data', '-v7.3');
     end
@@ -503,12 +626,91 @@ end
 function [f_ob, p_ob, phi0_deg] = vertical_to_oblique_1d(f_vert, h_vert, D_km, mode_str, k_corr, is_half_path)
     if isempty(f_vert), f_ob = []; p_ob = []; phi0_deg = []; return; end
     R_E = 6371.2; fv = double(f_vert(:)'); hv = double(h_vert(:)');
-    theta = D_km / (2.0 * R_E); r_v = R_E + hv;
-    L_half = sqrt(R_E^2 + r_v.^2 - 2.0 .* R_E .* r_v .* cos(theta));
-    sin_phi0 = (R_E * sin(theta)) ./ L_half;
-    cos_eff = sqrt(max(1e-4, 1.0 - (k_corr .* sin_phi0).^2));
-    f_ob = fv ./ cos_eff; phi0_deg = asind(min(1.0, max(0.0, sin_phi0)));
+    nan_mask = isnan(fv) | isnan(hv);
+    if strcmpi(mode_str, 'flat')
+        L_half   = sqrt((0.5 * D_km)^2 + hv.^2);
+        cos_phi0 = hv ./ max(1e-4, L_half);
+        sin_phi0 = (0.5 * D_km) ./ max(1e-4, L_half);
+        f_ob     = fv ./ max(1e-4, cos_phi0);
+        phi0_deg = asind(min(1.0, max(0.0, sin_phi0)));
+    else
+        theta    = D_km / (2.0 * R_E);
+        r_v      = R_E + hv;
+        L_half   = sqrt(R_E^2 + r_v.^2 - 2.0 .* R_E .* r_v .* cos(theta));
+        sin_phi0 = (R_E * sin(theta)) ./ L_half;
+        cos_eff  = sqrt(max(1e-4, 1.0 - (k_corr .* sin_phi0).^2));
+        f_ob     = fv ./ cos_eff;
+        phi0_deg = asind(min(1.0, max(0.0, sin_phi0)));
+    end
     if is_half_path, p_ob = L_half; else, p_ob = 2.0 .* L_half; end
+    f_ob(nan_mask)     = NaN;
+    p_ob(nan_mask)     = NaN;
+    phi0_deg(nan_mask) = NaN;
+end
+
+function [f_ob_seg, R_ob_seg] = build_segmented_oblique_trace(f_clicks, h_clicks, D_km, mode_str, k_corr, is_half_path)
+    f_ob_seg = [];
+    R_ob_seg = [];
+    if isempty(f_clicks), return; end
+    idx_nan    = find(isnan(f_clicks) | isnan(h_clicks));
+    seg_starts = [1, idx_nan + 1];
+    seg_ends   = [idx_nan - 1, numel(f_clicks)];
+    for k = 1:numel(seg_starts)
+        s = seg_starts(k); e = seg_ends(k);
+        if e < s, continue; end
+        [f_sort, s_idx] = unique(f_clicks(s:e));
+        h_sort = h_clicks(s + s_idx - 1);
+        if numel(f_sort) >= 2
+            f_d = linspace(min(f_sort), max(f_sort), 200);
+            h_d = interp1(f_sort, h_sort, f_d, 'pchip');
+        else
+            f_d = f_sort;
+            h_d = h_sort;
+        end
+        [f_ob_d, R_ob_d, ~] = vertical_to_oblique_1d(f_d, h_d, D_km, mode_str, k_corr, is_half_path);
+        if ~isempty(f_ob_seg)
+            f_ob_seg = [f_ob_seg, NaN, f_ob_d]; %#ok<AGROW>
+            R_ob_seg = [R_ob_seg, NaN, R_ob_d]; %#ok<AGROW>
+        else
+            f_ob_seg = f_ob_d;
+            R_ob_seg = R_ob_d;
+        end
+    end
+end
+
+function sp = build_manual_scaled_params(is_empty, f_ob, R_ob, f_vert, h_vert, real_profile)
+    sp = struct('is_empty', logical(is_empty), ...
+                'MOF_oblique_MHz', NaN, 'R_min_oblique_km', NaN, ...
+                'foF2_virt_max_MHz', NaN, 'hpF_min_km', NaN, ...
+                'foF2_MHz', NaN, 'hmF2_km', NaN, 'ScaleHt_km', NaN, ...
+                'SlabT_km', NaN, 'TEC_1e14', NaN, 'TEC_TECU', NaN, 'NmF2_el_m3', NaN);
+    if is_empty, return; end
+    if ~isempty(f_ob)
+        sp.MOF_oblique_MHz  = max(f_ob);
+        sp.R_min_oblique_km = min(R_ob);
+    end
+    if ~isempty(f_vert)
+        sp.foF2_virt_max_MHz = max(f_vert);
+        sp.hpF_min_km        = min(h_vert);
+    end
+    if isstruct(real_profile) && isfield(real_profile, 'foF2') && ~isempty(real_profile.foF2) && ...
+            isfinite(real_profile.foF2) && real_profile.foF2 > 0
+        sp.foF2_MHz   = real_profile.foF2;
+        sp.NmF2_el_m3 = 1.24e10 * (real_profile.foF2 ^ 2);
+        if isfield(real_profile, 'hmF2') && ~isempty(real_profile.hmF2)
+            sp.hmF2_km = real_profile.hmF2;
+        end
+        if isfield(real_profile, 'H_scale') && ~isempty(real_profile.H_scale)
+            sp.ScaleHt_km = real_profile.H_scale;
+        end
+        if isfield(real_profile, 'TEC') && ~isempty(real_profile.TEC) && isfinite(real_profile.TEC)
+            sp.TEC_1e14 = real_profile.TEC;
+            sp.TEC_TECU = real_profile.TEC / 100.0;
+            sp.SlabT_km = (real_profile.TEC / 0.124) / (real_profile.foF2 ^ 2);
+        end
+    else
+        sp.foF2_MHz = sp.foF2_virt_max_MHz;
+    end
 end
 
 function real_profile = run_polan_fortran_wrapper(f_vert, h_vert, polan_params)
