@@ -66,7 +66,7 @@
 * Data Loading & Inversion: Reads virtual heights $h'(f)$, reference real heights, peak parameters (`foF2`, `hmF2`), and geomagnetic/session settings (`FH`, `Dip`, `Start`, `Amode`) from a single `*_pol.mat` file, then runs `polan_fortran_exact()`.
 * Console & Visual Comparison: Prints a `foF2`/`hmF2` difference report to the Command Window and opens a figure overlaying the input virtual trace, David's reference real-height profile, and the MATLAB POLAN real-height profile with a summary annotation box.
 
-## PREPARE DATA FOR TRAINING, TRAINING, EVALUATING, VISUALIZING
+## PREPARE DATA FOR TRAINING, EVALUATING, VISUALIZING
 
 **process_cadi_pair.m**                     Function (`[X_tensor, Y_mask, f_grid_padded, h_grid_padded, H_orig, W_orig, roi_bbox, david_pts_virtual, david_pts_real, Peak_foF2, Peak_hmF2, is_valid] = process_cadi_pair(ion_filepath, pol_filepath, nCell_Y_mask, dirCell_Y_mask, use_filtered)`) loading a paired `*_ion.mat` and reference `*_pol.mat`, zero-padding (or truncating, without resampling) onto a standardized `192x96x3` `single` tensor (`3.0` km linear height extension, logarithmic frequency extension in MHz) and `192x96` `logical` mask. Zeros clutter below `85` km, normalizes 4-antenna mean amplitude `[0, 50]` dB to `[0, 1]` (Ch 1), weights O/X-mode channels via $\pm\sin(\Delta\phi)$ on NE/SW phase pairs (`use_filtered = true` default selects filtered slices `5:8, 11, 12`; `false` selects raw slices `1:4, 9, 10`), and rasterizes `david_pts_virtual` with directional dilation (default `nCell = 2`, `dirCell = -1`).
 
