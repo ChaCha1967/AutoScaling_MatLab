@@ -92,7 +92,7 @@ function compare_pipeline_vs_david(outBaseDir, sStation, targetYear, PolDir, opt
     david_hmF2 = hmF2_d_arr(davidValid);
     david_SlabT= SlabT_d_arr(davidValid);
     % Calculate TEC for David data consistent with pipeline formula, scaled to [0, 50] TECU
-    david_TEC  = (david_SlabT .* (david_foF2 .^ 2) * 0.124) / 10.0;
+    david_TEC  = (david_SlabT .* (david_foF2 .^ 2) * 0.124) / 100.0;
 
     % =====================================================================
     % STEP 3: PREPARE TIME VECTORS & PLOTTING CONFIGURATION
@@ -155,7 +155,7 @@ function compare_pipeline_vs_david(outBaseDir, sStation, targetYear, PolDir, opt
             yDavM   = davidDataAll(idxDavM);
 
             if ~isempty(tDavM)
-                % Увеличена яркость и размер точек Дэвида (MarkerFaceAlpha = 0.6, размер = 10)
+                % Increased brightness and marker size for David's points (MarkerFaceAlpha = 0.6, size = 10)
                 scatter(ax, tDavM, yDavM, 10, [0.1 0.3 0.9], 'filled', ...
                     'MarkerFaceAlpha', 0.6, 'MarkerEdgeAlpha', 0.6, 'HandleVisibility', 'off');
 

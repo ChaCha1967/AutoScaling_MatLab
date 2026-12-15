@@ -67,7 +67,7 @@ function plot_david_annual_stats(inPath, outBaseDir)
     SlabT    = SlabT_arr(validIdx);
     
     % Calculate TEC from Slab Thickness and foF2, then divide by 10 to fit [0, 50] TECU range
-    TEC = (SlabT .* (foF2 .^ 2) * 0.124) / 10.0;
+    TEC = (SlabT .* (foF2 .^ 2) * 0.124) / 100.0;
 
     mVec    = month(dtTimes);
     utHours = hour(dtTimes) + minute(dtTimes)/60 + second(dtTimes)/3600;

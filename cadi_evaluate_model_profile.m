@@ -10,8 +10,8 @@ function evalResults = cadi_evaluate_model_profile(model_path, threshold, min_bl
 %   threshold     : Probability threshold for binary mask (default: 0.5)
 %   min_blob_size : Minimum connected component area in pixels to filter noise (default: 15)
 %   edge_choice   : Edge extraction method for virtual profile:
-%                   'top'    - Upper edge of the trace (default)
-%                   'center' - Vertical center of the trace per frequency column
+%                   'top'    - Upper edge of the trace 
+%                   'center' - Vertical center of the trace per frequency column (default)
 %                   'bottom' - Lower edge of the trace
 %
 % Outputs:
@@ -38,7 +38,7 @@ function evalResults = cadi_evaluate_model_profile(model_path, threshold, min_bl
         min_blob_size = 15;
     end
     if nargin < 4 || isempty(edge_choice)
-        edge_choice = 'top'; % Default to top edge
+        edge_choice = 'center'; % Default to top edge
     end
 
     fprintf('============================================================\n');
