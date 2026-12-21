@@ -2,40 +2,41 @@
 name: sync-gemini-md
 description: >-
   Audits synchronization between the local AutoScaling_MatLab Git repository and
-  the four shared project Markdown files in I:\My Drive\GEMINI\MD
-  (ARCHITECTURE_AND_DATA.md, PHYSICS_NOTES.md, CURRENT_STATUS_AND_TODO.md,
-  SYNC_LOG.md) used alongside Gemini App (AutoScaling_project). Use when the
-  user asks to check documentation drift, prepare a sync summary or handoff file
-  for Gemini App, or update GEMINI\MD after code, model, physics, or Stage 2
-  changes.
+  the four project knowledge-base Markdown files in
+  N:\AutoScaling_MatLab\.antigravity_md\ (ARCHITECTURE_AND_DATA.md,
+  PHYSICS_NOTES.md, CURRENT_STATUS_AND_TODO.md, SYNC_LOG.md) used alongside
+  Gemini App (AutoScaling_project). Use when the user asks to check
+  documentation drift, prepare a sync summary or handoff file in
+  N:\Antigravity_Data for Gemini App, or update .antigravity_md after code,
+  model, physics, or Stage 2 changes.
 ---
 
-# Sync `AutoScaling_MatLab` with `I:\My Drive\GEMINI\MD`
+# Sync `AutoScaling_MatLab` with `.antigravity_md` & `N:\Antigravity_Data`
 
-This skill keeps the local MATLAB repository (`n:\AutoScaling_MatLab`) aligned with the shared 4-file knowledge base in `I:\My Drive\GEMINI\MD` used in parallel by **Gemini App (`AutoScaling_project`)**.
+This skill keeps the local MATLAB repository (`N:\AutoScaling_MatLab`) aligned with the 4-file project knowledge base in `N:\AutoScaling_MatLab\.antigravity_md\` and prepares handoffs in `N:\Antigravity_Data` for **Gemini App (`AutoScaling_project`)**.
 
 ## 1. Safety & Output Modes (Read-Only Default)
 
-Never modify files in `I:\My Drive\GEMINI\MD` or `I:\My Drive\GEMINI\ANTIGRAVITY` without explicit user instruction in the current turn. Choose one of three modes based on what the user asked:
+Never modify files in `N:\AutoScaling_MatLab\.antigravity_md\`, `N:\Antigravity_Data`, or `N:\Antigravity_Download` without explicit user instruction in the current turn. Choose one of three modes based on what the user asked:
 
 1. **Mode A — Audit & Patch Preview in Chat (Default):**
-   - Report detected drift and output ready-to-paste Markdown blocks in chat. Do not write any external files.
-2. **Mode B — Handoff File in `ANTIGRAVITY` (When user asks for a handoff file):**
-   - Write a self-contained report to `I:\My Drive\GEMINI\ANTIGRAVITY\handoffs\YYYY-MM-DD_<topic>.md` summarizing new scripts, metrics/plots, and exact patch blocks for `GEMINI\MD` so the user can attach it in Gemini App.
-3. **Mode C — Direct `GEMINI\MD` Update (Only when user explicitly asks to update `GEMINI\MD`):**
-   - Apply targeted edits directly to the relevant files in `I:\My Drive\GEMINI\MD` using `edit_file`, updating the sync metadata header at the top of each touched file.
+   - Report detected drift and output ready-to-paste Markdown blocks in chat. Do not modify `.antigravity_md` or `N:\Antigravity_Data`.
+2. **Mode B — Handoff File in `N:\Antigravity_Data` (When user asks for a handoff file):**
+   - Write a self-contained report to `N:\Antigravity_Data\handoffs\YYYY-MM-DD_<topic>.md` summarizing new scripts, metrics/plots, and exact patch blocks so the user can upload/attach it in Gemini App.
+3. **Mode C — Direct `.antigravity_md` Update (Only when user explicitly asks to update `.antigravity_md`):**
+   - Apply targeted edits directly to the relevant files in `N:\AutoScaling_MatLab\.antigravity_md\` using `edit_file`, updating the sync metadata header at the top of each touched file.
 
 ## 2. Step-by-Step Procedure
 
-### Step 1: Gather Repository & Shared-Doc State (Parallel Read-Only)
-1. In `n:\AutoScaling_MatLab`, inspect Git state and active root scripts (excluding legacy `2DELETE/`):
+### Step 1: Gather Repository & Knowledge-Base State (Parallel Read-Only)
+1. In `N:\AutoScaling_MatLab`, inspect Git state and active root scripts (excluding legacy `2DELETE/`):
    - Current branch (`git branch --show-current`), working tree status (`git status -s`), recent commits (`git log -n 15 --oneline`), and total count of root `*.m` files.
-2. Read all four shared reference files in `I:\My Drive\GEMINI\MD`:
-   - `I:\My Drive\GEMINI\MD\ARCHITECTURE_AND_DATA.md`
-   - `I:\My Drive\GEMINI\MD\PHYSICS_NOTES.md`
-   - `I:\My Drive\GEMINI\MD\CURRENT_STATUS_AND_TODO.md`
-   - `I:\My Drive\GEMINI\MD\SYNC_LOG.md`
-3. Read `n:\AutoScaling_MatLab\README.md` and `n:\AutoScaling_MatLab\CORRELATION.md` as needed to verify new or modified scripts from recent commits.
+2. Read all four knowledge-base files in `N:\AutoScaling_MatLab\.antigravity_md\`:
+   - `N:\AutoScaling_MatLab\.antigravity_md\ARCHITECTURE_AND_DATA.md`
+   - `N:\AutoScaling_MatLab\.antigravity_md\PHYSICS_NOTES.md`
+   - `N:\AutoScaling_MatLab\.antigravity_md\CURRENT_STATUS_AND_TODO.md`
+   - `N:\AutoScaling_MatLab\.antigravity_md\SYNC_LOG.md`
+3. Read `N:\AutoScaling_MatLab\README.md` and `N:\AutoScaling_MatLab\CORRELATION.md` as needed to verify new or modified scripts from recent commits.
 
 ### Step 2: Check Drift by File Role
 - **`ARCHITECTURE_AND_DATA.md`:**
@@ -51,8 +52,8 @@ Never modify files in `I:\My Drive\GEMINI\MD` or `I:\My Drive\GEMINI\ANTIGRAVITY
   - Identify commits, experiments, or validation runs completed after the latest dated entry in `SYNC_LOG.md`.
 
 ### Step 3: Format Updates & Sync Header
-- Keep all four `GEMINI\MD` files in **English** (matching existing terminology and LaTeX math notation) and concise (~25–35 KB combined across all 4 files) so they fit cleanly into Gemini App context windows.
-- Maintain (or add) a single-line sync metadata header right below the `# Title` of each updated `GEMINI\MD` file:
+- Keep all four `.antigravity_md` files in **English** (matching existing terminology and LaTeX math notation) and concise (~25–35 KB combined across all 4 files) so they fit cleanly into Gemini App context windows when uploaded/synced.
+- Maintain (or add) a single-line sync metadata header right below the `# Title` of each updated `.antigravity_md` file:
   ```markdown
   > **Last synced:** YYYY-MM-DD | **Repo branch / commit:** `<branch>` (`<short-sha>`) | **Root `.m` files:** `<count>`
   ```
