@@ -2,31 +2,59 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
 % CADI_ANALYZE_ANNUAL_STATS Scans all processed *_ion.mat files for a full year,
 % compiles fast summary tables for MULTIPLE neural network models simultaneously, 
 % computes pipeline & quality classification statistics for each, and exports 
-% joint multi-model diurnal variation, correlation plots, and pairwise comparisons.
+% joint multi-model diurnal variation and pairwise comparison plots.
+% (Standalone foF2 U-Net vs. POLAN correlation & distribution plots are
+% generated separately by cadi_analyze_annual_stats_correlation.m.)
 
     if nargin < 4 || isempty(opts), opts = struct(); end
-    if ~isfield(opts, 'forceRebuild'), opts.forceRebuild = false; end
-    if ~isfield(opts, 'tecScaleFactor'), opts.tecScaleFactor = 1.0; end
-    if ~isfield(opts, 'models')
+    if ~isfield(opts, 'forceRebuild')   || isempty(opts.forceRebuild),   opts.forceRebuild   = false; end
+    if ~isfield(opts, 'tecScaleFactor') || isempty(opts.tecScaleFactor), opts.tecScaleFactor = 1.0;   end
+    if ~isfield(opts, 'cacheSuffix'),                                    opts.cacheSuffix    = '';    end
+    if ~isfield(opts, 'skipPlot')       || isempty(opts.skipPlot),       opts.skipPlot       = false; end
+    if ~isfield(opts, 'models') || isempty(opts.models)
         opts.models(1).netID = ''; 
         opts.models(1).label = 'base-model';
     end
+
+    % Configurable C1-C6 QC thresholds (backward-compatible defaults)
+    if ~isfield(opts, 'qc') || ~isstruct(opts.qc), opts.qc = struct(); end
+    if ~isfield(opts.qc, 'minPtsV')            || isempty(opts.qc.minPtsV),            opts.qc.minPtsV            = 4;    end
+    if ~isfield(opts.qc, 'minFreqBins')        || isempty(opts.qc.minFreqBins),        opts.qc.minFreqBins        = 3;    end
+    if ~isfield(opts.qc, 'maxFoF2DiffMHz')     || isempty(opts.qc.maxFoF2DiffMHz),     opts.qc.maxFoF2DiffMHz     = 0.5;  end
+    if ~isfield(opts.qc, 'minPtsR'),                                                   opts.qc.minPtsR            = [];   end
+    if ~isfield(opts.qc, 'enableFreqBinCheck') || isempty(opts.qc.enableFreqBinCheck), opts.qc.enableFreqBinCheck = true; end
+    if ~isfield(opts.qc, 'enableFoF2DiffCheck')|| isempty(opts.qc.enableFoF2DiffCheck),opts.qc.enableFoF2DiffCheck= true; end
+
+    qcVersion = 'v2.0';
+    qcFlagNames = {'NoR', 'LegacyGeom', 'LegacyPolan', 'ShortV', 'FewFreqBins', 'FoF2Diff', 'ShortR'};
 
     numModels = length(opts.models);
     sYear     = sprintf('%04d', targetYear);
     yearDir   = fullfile(outBaseDir, sStation, sYear);
 
-    summaryDataArray = cell(numModels, 1);
-    allSummariesExist = true;
-    summaryPaths = cell(numModels, 1);
+    summaryDataArray     = cell(numModels, 1);
+    summaryPaths         = cell(numModels, 1);
+    baseSummaryPaths     = cell(numModels, 1);
+    allSummariesExist    = true;
+    allBaseSummariesExist = true;
 
     for m = 1:numModels
         safeLabel = strrep(opts.models(m).label, '-', '_'); 
         safeLabel = strrep(safeLabel, ' ', '_');
-        summaryPaths{m} = fullfile(outBaseDir, sprintf('CADI_Summary_%s_%s_%s.mat', sStation, sYear, safeLabel));
+        baseSummaryPaths{m} = fullfile(outBaseDir, sprintf('CADI_Summary_%s_%s_%s.mat', sStation, sYear, safeLabel));
+        summaryPaths{m}     = fullfile(outBaseDir, sprintf('CADI_Summary_%s_%s_%s%s.mat', sStation, sYear, safeLabel, opts.cacheSuffix));
         if ~isfile(summaryPaths{m})
             allSummariesExist = false;
         end
+        if ~isfile(baseSummaryPaths{m})
+            allBaseSummariesExist = false;
+        end
+    end
+
+    % Cache safety: never silently overwrite existing base caches when
+    % opts.forceRebuild == false and opts.cacheSuffix == ''
+    if ~isfield(opts, 'saveSummary') || isempty(opts.saveSummary)
+        opts.saveSummary = opts.forceRebuild || ~isempty(opts.cacheSuffix) || ~allSummariesExist;
     end
 
     % =====================================================================
@@ -36,6 +64,13 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
         fprintf('Loading existing annual summaries for all %d models...\n', numModels);
         for m = 1:numModels
             tmp = load(summaryPaths{m}, 'summaryData');
+            summaryDataArray{m} = tmp.summaryData;
+        end
+    elseif ~isempty(opts.cacheSuffix) && allBaseSummariesExist && ~opts.forceRebuild
+        fprintf('Loading base annual summaries to reclassify into suffix "%s" for %d models...\n', ...
+            opts.cacheSuffix, numModels);
+        for m = 1:numModels
+            tmp = load(baseSummaryPaths{m}, 'summaryData');
             summaryDataArray{m} = tmp.summaryData;
         end
     else
@@ -55,6 +90,7 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
         MData = repmat(struct(), numModels, 1);
         for m = 1:numModels
             MData(m).nPtsV       = zeros(N, 1);
+            MData(m).nFreqBinsV  = zeros(N, 1);
             MData(m).nPtsR       = zeros(N, 1);
             MData(m).foF2_unet   = nan(N, 1);
             MData(m).foF2        = nan(N, 1);
@@ -117,10 +153,13 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
 
                     if isfield(d, vScaleV) && ~isempty(d.(vScaleV))
                         sv = double(d.(vScaleV));
-                        MData(m).nPtsV(i)   = size(sv, 1);
-                        MData(m).v_hMin(i)  = min(sv(:, 2));
-                        MData(m).v_hMax(i)  = max(sv(:, 2));
-                        MData(m).v_hMean(i) = mean(sv(:, 2));
+                        MData(m).nPtsV(i)      = size(sv, 1);
+                        fValsV                 = sv(:, 1);
+                        fValsV                 = fValsV(isfinite(fValsV));
+                        MData(m).nFreqBinsV(i) = numel(unique(round(fValsV, 6)));
+                        MData(m).v_hMin(i)     = min(sv(:, 2));
+                        MData(m).v_hMax(i)     = max(sv(:, 2));
+                        MData(m).v_hMean(i)    = mean(sv(:, 2));
                         if size(sv, 1) >= 2
                             dh = diff(sv(:, 2));
                             MData(m).v_maxJumpUp(i) = max(dh);
@@ -180,6 +219,7 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
             summaryData.fNames      = fNames;
             summaryData.dt          = datetime(dtNums, 'ConvertFrom', 'datenum');
             summaryData.nPtsV       = MData(m).nPtsV;
+            summaryData.nFreqBinsV  = MData(m).nFreqBinsV;
             summaryData.nPtsR       = MData(m).nPtsR;
             summaryData.foF2_unet   = MData(m).foF2_unet;
             summaryData.foF2        = MData(m).foF2;
@@ -263,11 +303,57 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
         catID(isMissedF2)    = 6;
 
         isE_as_F2 = hasV & ((sD.hmF2 < 165) | (sD.v_hMean < 160 & (sD.v_hMax - sD.v_hMin) < 30));
+
+        % Resolve unique frequency-bin count (fallback to nPtsV for legacy caches
+        % built before nFreqBinsV was stored, since Stage 3 emits 1 pt per f_grid col)
+        usedFreqBinProxy = false;
+        if isfield(sD, 'nFreqBinsV') && numel(sD.nFreqBinsV) == N_total
+            nFreqBinsV = double(sD.nFreqBinsV(:));
+        else
+            nFreqBinsV = double(sD.nPtsV(:));
+            usedFreqBinProxy = true;
+        end
+
+        % Per-session C3 diagnostic flags (packed into uint16 bitmask qcFlags)
+        flagNoR         = hasV & ~hasR;
+        flagLegacyGeom  = hasV & (sD.v_maxJumpUp > 45 | sD.v_maxJumpDn < -18 | sD.v_roughness > 30);
+        flagLegacyPolan = hasV & (sD.hmF2 > 520 | sD.H_scale < 5 | sD.H_scale > 120 | ...
+                                  sD.SlabT < 10 | sD.SlabT > 600);
+        flagShortV      = hasV & (sD.nPtsV < opts.qc.minPtsV);
+        if opts.qc.enableFreqBinCheck
+            flagFewFreqBins = hasV & (nFreqBinsV < opts.qc.minFreqBins);
+        else
+            flagFewFreqBins = false(N_total, 1);
+        end
+        if opts.qc.enableFoF2DiffCheck
+            flagFoF2Diff = hasV & isfinite(sD.foF2_unet) & isfinite(sD.foF2) & ...
+                           (abs(sD.foF2_unet - sD.foF2) > opts.qc.maxFoF2DiffMHz);
+        else
+            flagFoF2Diff = false(N_total, 1);
+        end
+        if ~isempty(opts.qc.minPtsR)
+            flagShortR = hasV & (sD.nPtsR < opts.qc.minPtsR);
+        else
+            flagShortR = false(N_total, 1);
+        end
+
+        isJaggedOrBad_legacy = hasV & ~isE_as_F2 & (flagNoR | flagLegacyGeom | flagLegacyPolan);
+        isGoodF2_legacy      = hasV & ~isE_as_F2 & ~isJaggedOrBad_legacy;
+
         isJaggedOrBad = hasV & ~isE_as_F2 & ( ...
-            ~hasR | ...
-            sD.v_maxJumpUp > 45 | sD.v_maxJumpDn < -18 | sD.v_roughness > 30 | ...
-            sD.hmF2 > 520 | sD.H_scale < 5 | sD.H_scale > 120 | ...
-            sD.SlabT < 10  | sD.SlabT > 600);
+            flagNoR | flagLegacyGeom | flagLegacyPolan | ...
+            flagShortV | flagFewFreqBins | flagFoF2Diff | flagShortR);
+
+        % -----------------------------------------------------------------
+        % TODO (Future Stage 2/3 QC Proposals — NOT active hard C3 cutoffs):
+        %   1. Along-ScaleV tensor/mask coherence checks: fraction of ScaleV
+        %      points overlapping mask_pred<netID> or exceeding amplitude/SNR
+        %      thresholds relative to column background, plus contiguous
+        %      run-length and frequency-gap metrics.
+        %   2. Multi-criteria weighted confidence score: defer until after
+        %      auditing nPtsV < 4, minFreqBins, and |foF2_unet - foF2| > 0.5 MHz
+        %      on the RB 2009 summary and the 12,067 David reference sessions.
+        % -----------------------------------------------------------------
 
         isGoodF2 = hasV & ~isE_as_F2 & ~isJaggedOrBad;
 
@@ -275,7 +361,25 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
         catID(isE_as_F2)     = 2;
         catID(isJaggedOrBad) = 3;
 
+        % Pack diagnostic reason bitmask (uint16):
+        %   bit 1 (1)  : NoR           | bit 2 (2)  : LegacyGeom
+        %   bit 3 (4)  : LegacyPolan   | bit 4 (8)  : ShortV (nPtsV < minPtsV)
+        %   bit 5 (16) : FewFreqBins   | bit 6 (32) : FoF2Diff (|foF2_u - foF2| > max)
+        %   bit 7 (64) : ShortR
+        qcFlags = uint16(flagNoR)         * uint16(1)  + ...
+                  uint16(flagLegacyGeom)  * uint16(2)  + ...
+                  uint16(flagLegacyPolan) * uint16(4)  + ...
+                  uint16(flagShortV)      * uint16(8)  + ...
+                  uint16(flagFewFreqBins) * uint16(16) + ...
+                  uint16(flagFoF2Diff)    * uint16(32) + ...
+                  uint16(flagShortR)      * uint16(64);
+
+        summaryDataArray{m}.nFreqBinsV      = nFreqBinsV;
         summaryDataArray{m}.qualityCategory = catID;
+        summaryDataArray{m}.qcFlags         = qcFlags;
+        summaryDataArray{m}.qcVersion       = qcVersion;
+        summaryDataArray{m}.qcOpts          = opts.qc;
+        summaryDataArray{m}.qcFlagNames     = qcFlagNames;
 
         catNames = {
             '1. Realistic F2 Profile (Good)', ...
@@ -286,14 +390,45 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
             '6. No Profile: Missed Valid F-Region Trace'
         };
 
-        fprintf('--- AUTOMATIC CLASSIFICATION ---\n');
+        fprintf('--- AUTOMATIC CLASSIFICATION (QC %s) ---\n', qcVersion);
         for c = 1:6
             cnt = nnz(catID == c);
             fprintf('  %-44s : %7d (%6.2f%%)\n', catNames{c}, cnt, 100*cnt/N_total);
         end
 
-        summaryData = summaryDataArray{m};
-        save(summaryPaths{m}, 'summaryData', '-v7.3');
+        % Audit summary of tightened C1 -> C3 migrations
+        migrC1toC3 = isGoodF2_legacy & isJaggedOrBad;
+        fprintf('--- QC %s AUDIT (Legacy C1 -> C3 Migration) ---\n', qcVersion);
+        fprintf('  Total Legacy C1 -> C3                      : %7d (of %d legacy C1)\n', ...
+            nnz(migrC1toC3), nnz(isGoodF2_legacy));
+        fprintf('    - Short profile (nPtsV < %d)              : %7d\n', ...
+            opts.qc.minPtsV, nnz(migrC1toC3 & flagShortV));
+        if opts.qc.enableFreqBinCheck
+            proxyNote = '';
+            if usedFreqBinProxy, proxyNote = ' [proxy=nPtsV]'; end
+            fprintf('    - Few freq bins (nFreqBinsV < %d)%s : %7d\n', ...
+                opts.qc.minFreqBins, proxyNote, nnz(migrC1toC3 & flagFewFreqBins));
+        end
+        if opts.qc.enableFoF2DiffCheck
+            fprintf('    - |foF2_unet - foF2| > %.2f MHz          : %7d\n', ...
+                opts.qc.maxFoF2DiffMHz, nnz(migrC1toC3 & flagFoF2Diff));
+        end
+        if ~isempty(opts.qc.minPtsR)
+            fprintf('    - Short real profile (nPtsR < %d)        : %7d\n', ...
+                opts.qc.minPtsR, nnz(migrC1toC3 & flagShortR));
+        end
+
+        if opts.saveSummary
+            summaryData = summaryDataArray{m};
+            save(summaryPaths{m}, 'summaryData', '-v7.3');
+        else
+            fprintf('  [Cache Safety] Preserved existing summary cache (read-only): %s\n', summaryPaths{m});
+        end
+    end
+
+    if opts.skipPlot
+        fprintf('\nopts.skipPlot = true -> skipping figure generation.\n');
+        return;
     end
 
     % =====================================================================
@@ -430,65 +565,14 @@ function summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targ
     end
 
     % =====================================================================
-    % STEP 5: MULTI-MODEL CORRELATION PLOTS (foF2_Unet vs foF2_POLAN)
-    % =====================================================================
-    fprintf('\nGenerating Multi-Model Correlation Plots (Filtered: Good F2 Only)...\n');
-    cols = ceil(sqrt(numModels));
-    rows = ceil(numModels / cols);
-
-    hFigCorr = figure('Visible', 'off', 'Position', [100, 100, 1800, 1200], 'Color', 'w');
-    sgtitle(sprintf('CADI %s %d - Correlation: foF2 (U-Net) vs foF2 (POLAN)\n(Filtered: Good F2 Only)', sStation, targetYear), ...
-        'FontSize', 16, 'FontWeight', 'bold', 'Interpreter', 'none');
-
-    for m = 1:numModels
-        ax = subplot(rows, cols, m, 'Parent', hFigCorr);
-        sD = summaryDataArray{m};
-        
-        validMask = (sD.qualityCategory == 1) & isfinite(sD.foF2) & isfinite(sD.foF2_unet);
-        x_unet = sD.foF2_unet(validMask);
-        y_pol  = sD.foF2(validMask);
-
-        if isempty(x_unet), continue; end
-        
-        r_val    = corr(x_unet, y_pol);
-        err_val  = y_pol - x_unet;
-        rmse_val = sqrt(mean(err_val.^2));
-        bias_val = mean(err_val);
-
-        c_idx = mod(m-1, size(colors,1)) + 1;
-        scatter(ax, x_unet, y_pol, 10, colors(c_idx,:), 'filled', 'MarkerFaceAlpha', 0.25);
-        hold(ax, 'on');
-        
-        min_f = min([x_unet; y_pol]);
-        max_f = max([x_unet; y_pol]);
-        plot(ax, [min_f, max_f], [min_f, max_f], '--k', 'LineWidth', 1.5, 'DisplayName', '1:1 Ideal');
-
-        p_fit      = polyfit(x_unet, y_pol, 1);
-        x_fit_line = linspace(min_f, max_f, 100);
-        y_fit_line = polyval(p_fit, x_fit_line);
-        plot(ax, x_fit_line, y_fit_line, '-k', 'LineWidth', 2.0, 'DisplayName', sprintf('Fit: y = %.2fx + %.2f', p_fit(1), p_fit(2)));
-
-        hold(ax, 'off'); grid(ax, 'on'); axis(ax, 'equal');
-        xlim(ax, [min_f, max_f]); ylim(ax, [min_f, max_f]);
-        
-        xlabel(ax, 'foF2 (U-Net, MHz)', 'FontSize', 11, 'FontWeight', 'bold', 'Interpreter', 'none');
-        ylabel(ax, 'foF2 (POLAN, MHz)', 'FontSize', 11, 'FontWeight', 'bold', 'Interpreter', 'none');
-        title(ax, sprintf('%s\n(R=%.4f | RMSE=%.3f | Bias=%+.3f)', ...
-            opts.models(m).label, r_val, rmse_val, bias_val), 'FontSize', 12, 'Interpreter', 'none');
-        legend(ax, 'Location', 'southeast', 'FontSize', 9, 'Interpreter', 'none');
-    end
-
-    outCorrPath = fullfile(outBaseDir, sprintf('CADI_%s_%d_MultiModel_Correlation.png', sStation, targetYear));
-    exportgraphics(hFigCorr, outCorrPath, 'Resolution', 150);
-    close(hFigCorr);
-
-    % =====================================================================
-    % STEP 6: PAIRWISE COMPARISONS (BASE MODEL VS ALL OTHER MODELS)
+    % STEP 5: PAIRWISE COMPARISONS (BASE MODEL VS ALL OTHER MODELS)
     % Heatmap, ErrorHist, Scatter, and Pairwise Diurnal (IQR Corridors)
+    % (Note: foF2 U-Net vs. POLAN correlation diagnostics are generated
+    %  by cadi_analyze_annual_stats_correlation.m.)
     % =====================================================================
     if numModels > 1
         fprintf('\n====================================================================\n');
-        fprintf('   STEP 6: PAIRWISE COMPARISONS (Base Model vs Others)\n');
+        fprintf('   STEP 5: PAIRWISE COMPARISONS (Base Model vs Others)\n');
         fprintf('====================================================================\n');
         
         base_sD    = summaryDataArray{1};

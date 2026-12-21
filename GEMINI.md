@@ -6,8 +6,7 @@
   - Keep **stable engineering, execution, and safety rules** here in `GEMINI.md`.
   - Read live project architecture, physics methodology, current Stage 2 status/backlog, and chronological sync history from `N:\AutoScaling_MatLab\.antigravity_md\` (synchronized with **Gemini App — `AutoScaling_project`**).
 - **Repository documentation (consult before making edits):**
-  - **`README.md`:** per-script inventory and functional descriptions for the MATLAB modules in the repository root.
-  - **`CORRELATION.md`:** dedicated documentation for standalone `foF2` (U-Net vs. POLAN) correlation and distribution diagnostics (`cadi_analyze_annual_stats_correlation.m`, `run_cadi_analyze_annual_stats_correlation.m`).
+  - **`README.md`:** per-script inventory and functional descriptions for all MATLAB modules in the repository root (including `cadi_analyze_annual_stats.m`, `cadi_analyze_annual_stats_correlation.m`, and their unified runner `run_cadi_analyze_annual_stats.m`).
 - **Project tracks:**
   - **(a) Vertical CADI ionogram autoscaling pipeline:** 5-stage pipeline (`cadi_stage1..5_*.m`, `cadi_run_pipeline.m`), multi-variant U-Net trace segmentation (operational baseline `3ch_noisy_only` plus comparison/experimental variants including `center`-mask runs), POLAN true-height inversion (`polan_fortran_exact.m`), annual statistics/correlation diagnostics, and 6-category QC (`C1–C6`).
   - **(b) Lynn (2018) histogram-based `foF2` estimation:** retained as an inexpensive polarization-based cross-check (`run_cadi_histogram_fof2_eval.m`).
@@ -36,7 +35,7 @@
 
 ## 4. Local Edits, Diffs, and Git Discipline
 - Make edits strictly in the local workspace (`n:\AutoScaling_MatLab`); do not touch remote resources or external services autonomously.
-- When adding or modifying MATLAB scripts, keep `README.md` (or `CORRELATION.md` for `foF2` correlation diagnostics) updated when requested.
+- When adding or modifying MATLAB scripts, keep `README.md` updated when requested.
 - **Code review workflow:** Summarize key changes concisely in chat so I can review diffs in the Side Panel (`Ctrl+Shift+B`) before running or committing in MATLAB/GitKraken.
 - **Git safety:** Never run `git commit`, `git push`, branch switches, or destructive Git operations autonomously. All version control operations to GitHub (`ChaCha1967/AutoScaling_MatLab`) are performed manually (via GitKraken or explicit confirmation).
 

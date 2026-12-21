@@ -36,12 +36,12 @@ Never modify files in `N:\AutoScaling_MatLab\.antigravity_md\`, `N:\Antigravity_
    - `N:\AutoScaling_MatLab\.antigravity_md\PHYSICS_NOTES.md`
    - `N:\AutoScaling_MatLab\.antigravity_md\CURRENT_STATUS_AND_TODO.md`
    - `N:\AutoScaling_MatLab\.antigravity_md\SYNC_LOG.md`
-3. Read `N:\AutoScaling_MatLab\README.md` and `N:\AutoScaling_MatLab\CORRELATION.md` as needed to verify new or modified scripts from recent commits.
+3. Read `N:\AutoScaling_MatLab\README.md` as needed to verify new or modified scripts from recent commits.
 
 ### Step 2: Check Drift by File Role
 - **`ARCHITECTURE_AND_DATA.md`:**
   - Compare stated `.m` file count and branch status (`main` vs. `testing`) against actual root `.m` files.
-  - Check whether newly added scripts, U-Net model variants (e.g., `center`-mask models), correlation tools (`CORRELATION.md`), or oblique validation runners are documented.
+  - Check whether newly added scripts, U-Net model variants (e.g., `center`-mask models), correlation tools (`cadi_analyze_annual_stats_correlation.m`), or oblique validation runners are documented.
   - Verify path strings, tensor shapes, and known doc alignment notes.
 - **`PHYSICS_NOTES.md`:**
   - Verify physical constants and conventions (`f_H` standardized at ground level `h = 0 km`, `TEC` `0.00124` TECU factor, `D = 521.95 km`, `R_E = 6371.2 km`, `is_half_path = true`), QP fit bounds, and empirical findings.

@@ -4,7 +4,7 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
 % figures) comparing foF2 (U-Net) against foF2 (POLAN) using pre-compiled
 % annual summary files (CADI_Summary_<Station>_<Year>_<Label>.mat).
 %
-% Primary output (8 PNG files, 1 per model, in <outDir>/combined/):
+% Primary output (1 PNG file per configured model, in <outDir>/combined/):
 %   - Top subplot    : Standard 1:1 scatter of foF2 (POLAN) vs foF2 (U-Net)
 %                      with thin gray 1:1 Ideal line underneath, solid opaque
 %                      red points on top, no Fit line, and a non-overlapping
@@ -36,7 +36,7 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
 %                                       (default: <outBaseDir>/Correlation_<Station>_<Year>)
 %                .freq_scale_mode     - 'log' (default) or 'linear' for all frequency axes
 %                .plot_varC           - logical flag to also export standalone Variant C
-%                                       2D density PNGs (default: false)
+%                                       2D density PNGs (default: true)
 %                .allowedCats         - quality categories to include (default: 1 = Good F2)
 %                .freqLim             - uniform frequency range [fMin fMax] MHz (default: [1.5, 17.0])
 %                .insetLim            - zoomed inset range [inLo inHi] MHz (default: [2.0, 3.0])
@@ -79,7 +79,7 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
         opts.outDir = fullfile(outBaseDir, sprintf('Correlation_%s_%s', sStation, sYear));
     end
     if ~isfield(opts, 'freq_scale_mode')     || isempty(opts.freq_scale_mode),     opts.freq_scale_mode     = 'log';                     end
-    if ~isfield(opts, 'plot_varC')           || isempty(opts.plot_varC),           opts.plot_varC           = false;                     end
+    if ~isfield(opts, 'plot_varC')           || isempty(opts.plot_varC),           opts.plot_varC           = true;                      end
     if ~isfield(opts, 'allowedCats')         || isempty(opts.allowedCats),         opts.allowedCats         = 1;                         end
     if ~isfield(opts, 'freqLim')             || isempty(opts.freqLim),             opts.freqLim             = [1.5, 17.0];               end
     if ~isfield(opts, 'insetLim')            || isempty(opts.insetLim),            opts.insetLim            = [2.0, 3.0];                end
@@ -200,7 +200,7 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
         nPts      = numel(x_unet);
 
         if nPts < 2
-            fprintf('  [%2d/%2d] %-16s | Skipped (N = %d < 2 valid points)\n', m, numModels, lbl, nPts);
+            fprintf('  [%2d/%2d] %-22s | Skipped (N = %d < 2 valid points)\n', m, numModels, lbl, nPts);
             continue;
         end
 
@@ -260,7 +260,7 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
         corrStats(m).nClippedLow  = metrics.nClippedLow;
         corrStats(m).nClippedHigh = metrics.nClippedHigh;
 
-        fprintf('  [%2d/%2d] %-16s | N=%6d | R=%.4f | RMSE=%.3f | Bias=%+.4f | p99=%+.4f | >8MHz=%3d | >12MHz=%3d\n', ...
+        fprintf('  [%2d/%2d] %-22s | N=%6d | R=%.4f | RMSE=%.3f | Bias=%+.4f | p99=%+.4f | >8MHz=%3d | >12MHz=%3d\n', ...
                 m, numModels, lbl, nPts, r_val, rmse_val, bias_val, qDF(3), metrics.nGt8, metrics.nGt12);
     end
 
