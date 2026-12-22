@@ -1,10 +1,11 @@
 function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation, targetYear, opts)
 % CADI_ANALYZE_ANNUAL_STATS_CORRELATION Generates standalone per-model
 % combined 2-subplot diagnostic figures (and optional Variant C 2D density
-% figures) comparing foF2 (U-Net) against foF2 (POLAN) using pre-compiled
-% annual summary files (CADI_Summary_<Station>_<Year>_<Label>.mat).
+% figures) comparing foF2 (U-Net) against foF2 (POLAN) using read-only flat
+% Base Summaries (<Station>/base_<polanTag>/) paired with lightweight QC
+% Sidecars (<Station>/<Year>_stat_<polanTag>_<qcTag>/).
 %
-% Primary output (1 PNG file per configured model, in <outDir>/combined/):
+% Primary output (1 PNG per model, in <statDir>/foF2_correlation/):
 %   - Top subplot    : Standard 1:1 scatter of foF2 (POLAN) vs foF2 (U-Net)
 %                      with thin gray 1:1 Ideal line underneath, solid opaque
 %                      red points on top, no Fit line, and a non-overlapping
@@ -15,7 +16,7 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
 %                      default 1 freq/bin) with 8/12 MHz markers and tail
 %                      count summary. Count Y-axis is always logarithmic.
 %
-% Optional output (when opts.plot_varC = true, in <outDir>/variantC_density2d/):
+% Optional output (when opts.plot_varC = true, in <statDir>/foF2_2D/):
 %   - Variant C      : Standalone 2D log10-density heatmap of
 %                      Delta_foF2 = foF2 (POLAN) - foF2 (U-Net) vs foF2 (U-Net)
 %                      on a shared color scale (1 to 10^4 sessions/bin).
@@ -27,13 +28,15 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
 %   the optional Variant C 2D density map.
 %
 % Inputs:
-%   outBaseDir : Root directory containing CADI_Summary_*.mat files (e.g. 'N:/cadi_proc/')
+%   outBaseDir : Root CADI processing directory (e.g. 'N:/cadi_proc/')
 %   sStation   : 2-character CADI station code (e.g. 'RB')
 %   targetYear : 4-digit numeric year (e.g. 2009)
 %   opts       : Optional configuration struct:
 %                .models              - struct array with .netID and .label
-%                .outDir              - base output directory
-%                                       (default: <outBaseDir>/Correlation_<Station>_<Year>)
+%                .polanTag            - POLAN/physics tag (default: 'p1')
+%                .qcTag               - QC threshold tag  (default: 'qc2')
+%                .outDir              - optional stat root override
+%                                       (default: <outBaseDir>/<Station>/<Year>_stat_<polanTag>_<qcTag>)
 %                .freq_scale_mode     - 'log' (default) or 'linear' for all frequency axes
 %                .plot_varC           - logical flag to also export standalone Variant C
 %                                       2D density PNGs (default: true)
@@ -73,10 +76,13 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
         opts.models(1).label = 'base-model';
     end
 
-    sYear = sprintf('%04d', targetYear);
+    sYear    = sprintf('%04d', targetYear);
+    polanTag = normalize_tag_local(get_opt_local(opts, 'polanTag', 'p1'), 'p1');
+    qcTag    = normalize_tag_local(get_opt_local(opts, 'qcTag',    'qc2'), 'qc2');
+    runTag   = sprintf('%s_%s', polanTag, qcTag);
 
     if ~isfield(opts, 'outDir') || isempty(opts.outDir)
-        opts.outDir = fullfile(outBaseDir, sprintf('Correlation_%s_%s', sStation, sYear));
+        opts.outDir = fullfile(outBaseDir, sStation, sprintf('%s_stat_%s', sYear, runTag));
     end
     if ~isfield(opts, 'freq_scale_mode')     || isempty(opts.freq_scale_mode),     opts.freq_scale_mode     = 'log';                     end
     if ~isfield(opts, 'plot_varC')           || isempty(opts.plot_varC),           opts.plot_varC           = true;                      end
@@ -113,8 +119,8 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
     opts.plot_varC           = logical(opts.plot_varC);
     opts.histCadiFreqsPerBin = max(1, round(opts.histCadiFreqsPerBin));
 
-    dirCombined = fullfile(opts.outDir, 'combined');
-    dirVarC     = fullfile(opts.outDir, 'variantC_density2d');
+    dirCombined = fullfile(opts.outDir, 'foF2_correlation');
+    dirVarC     = fullfile(opts.outDir, 'foF2_2D');
 
     if ~opts.skipPlot
         if ~exist(opts.outDir, 'dir'), mkdir(opts.outDir); end
@@ -124,7 +130,9 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
 
     numModels = numel(opts.models);
     corrStats = repmat(struct( ...
-        'label', '', 'freqScaleMode', opts.freq_scale_mode, ...
+        'label', '', 'polanTag', polanTag, 'qcTag', qcTag, 'runTag', runTag, ...
+        'qcVersion', '', 'baseFile', '', 'qcFile', '', ...
+        'freqScaleMode', opts.freq_scale_mode, ...
         'N', 0, 'R', NaN, 'RMSE', NaN, 'MAE', NaN, 'Bias', NaN, ...
         'MedianDF', NaN, 'p95DF', NaN, 'p99DF', NaN, ...
         'nGt8', 0, 'nGt10', 0, 'nGt12', 0, 'maxFoF2Unet', NaN, ...
@@ -133,40 +141,56 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
         numModels, 1);
 
     % ---------------------------------------------------------------------
-    % PASS 1: Load cached summaries and build unified exact CADI frequency grid
+    % PASS 1: Load Base Summary + QC Sidecar (partial load: foF2, foF2_unet)
     % ---------------------------------------------------------------------
     modelCache   = cell(numModels, 1);
     allUnetFreqs = [];
+    loadedQcVers = {};
+
+    loadOpts = struct('polanTag', polanTag, 'qcTag', qcTag, ...
+                      'baseFields', {{'foF2', 'foF2_unet'}}, 'requireQC', true);
 
     for m = 1:numModels
         lbl       = opts.models(m).label;
         safeLabel = strrep(strrep(lbl, '-', '_'), ' ', '_');
-        sumPath   = fullfile(outBaseDir, sprintf('CADI_Summary_%s_%s_%s.mat', sStation, sYear, safeLabel));
-
         corrStats(m).label = lbl;
 
-        if ~isfile(sumPath)
-            warning('cadi_analyze_annual_stats_correlation:MissingSummary', ...
-                    'Summary file not found for model "%s": %s (skipping).', lbl, sumPath);
+        try
+            [sD, meta] = cadi_load_summary_with_qc(outBaseDir, sStation, targetYear, lbl, loadOpts);
+        catch ME
+            warning('cadi_analyze_annual_stats_correlation:LoadFailed', ...
+                    'Skipping model "%s" (%s): %s', lbl, runTag, ME.message);
             continue;
         end
 
-        tmp = load(sumPath, 'summaryData');
-        sD  = tmp.summaryData;
-
-        if ~isfield(sD, 'qualityCategory') || isempty(sD.qualityCategory)
-            sD.qualityCategory = compute_quality_category(sD);
-        end
+        corrStats(m).baseFile  = meta.baseFile;
+        corrStats(m).qcFile    = meta.qcFile;
+        corrStats(m).qcVersion = meta.qcVersion;
+        loadedQcVers{end+1}    = meta.qcVersion; %#ok<AGROW>
 
         validMask = ismember(sD.qualityCategory, opts.allowedCats) & ...
                     isfinite(sD.foF2) & isfinite(sD.foF2_unet);
         x_unet = double(sD.foF2_unet(validMask));
         y_pol  = double(sD.foF2(validMask));
 
-        modelCache{m} = struct('lbl', lbl, 'safeLabel', safeLabel, 'x_unet', x_unet, 'y_pol', y_pol);
+        modelCache{m} = struct('lbl', lbl, 'safeLabel', safeLabel, ...
+                               'qcVersion', meta.qcVersion, 'runTag', runTag, ...
+                               'x_unet', x_unet, 'y_pol', y_pol);
         if ~isempty(x_unet)
             allUnetFreqs = [allUnetFreqs; x_unet]; %#ok<AGROW>
         end
+    end
+
+    uniqueQcVers = unique(loadedQcVers);
+    if isempty(uniqueQcVers)
+        qcSummaryStr = 'none loaded';
+    else
+        qcSummaryStr = strjoin(uniqueQcVers, ', ');
+    end
+    if numel(uniqueQcVers) > 1
+        warning('cadi_analyze_annual_stats_correlation:MixedQcVersions', ...
+                'Loaded QC sidecars contain mixed QC versions (%s) for runTag="%s"!', ...
+                qcSummaryStr, runTag);
     end
 
     [cadiBinEdges, ~] = build_cadi_aligned_bin_edges( ...
@@ -174,6 +198,8 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
 
     fprintf('========================================================================================================\n');
     fprintf('  CADI %s %s - CORRELATION DIAGNOSTICS: foF2 (U-Net) vs foF2 (POLAN)\n', sStation, sYear);
+    fprintf('  Run Tag          : %s (polanTag=%s, qcTag=%s) | Loaded QC Version(s): %s\n', ...
+            runTag, polanTag, qcTag, qcSummaryStr);
     fprintf('  Output Root      : %s\n', opts.outDir);
     fprintf('  Freq Scale Mode  : %s (unified across Scatter+Inset, Variant B, and optional Variant C)\n', opts.freq_scale_mode);
     fprintf('  Plots Scheduled  : Combined (Scatter+Inset + Variant B U-Net Log-Hist) | plot_varC = %d\n', opts.plot_varC);
@@ -214,6 +240,8 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
         metrics = struct();
         metrics.lbl          = lbl;
         metrics.safeLabel    = safeLabel;
+        metrics.qcVersion    = mc.qcVersion;
+        metrics.runTag       = mc.runTag;
         metrics.sStation     = sStation;
         metrics.sYear        = sYear;
         metrics.N            = nPts;
@@ -233,13 +261,13 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
 
         if ~opts.skipPlot
             baseComb = fullfile(dirCombined, ...
-                sprintf('CADI_%s_%s_CorrHist_%s_%s', sStation, sYear, opts.freq_scale_mode, safeLabel));
+                sprintf('CADI_%s_%s_CorrHist_%s_%s_%s', sStation, sYear, opts.freq_scale_mode, safeLabel, runTag));
             corrStats(m).pngCombined = plot_combined_scatter_and_hist( ...
                 x_unet, y_pol, cadiBinEdges, metrics, opts, baseComb);
 
             if opts.plot_varC
                 baseVarC = fullfile(dirVarC, ...
-                    sprintf('CADI_%s_%s_VarC_Density2D_%s_%s', sStation, sYear, opts.freq_scale_mode, safeLabel));
+                    sprintf('CADI_%s_%s_VarC_Density2D_%s_%s_%s', sStation, sYear, opts.freq_scale_mode, safeLabel, runTag));
                 corrStats(m).pngVariantC = plot_variantC_density2d( ...
                     x_unet, err_val, metrics, opts, baseVarC);
             end
@@ -260,8 +288,8 @@ function corrStats = cadi_analyze_annual_stats_correlation(outBaseDir, sStation,
         corrStats(m).nClippedLow  = metrics.nClippedLow;
         corrStats(m).nClippedHigh = metrics.nClippedHigh;
 
-        fprintf('  [%2d/%2d] %-22s | N=%6d | R=%.4f | RMSE=%.3f | Bias=%+.4f | p99=%+.4f | >8MHz=%3d | >12MHz=%3d\n', ...
-                m, numModels, lbl, nPts, r_val, rmse_val, bias_val, qDF(3), metrics.nGt8, metrics.nGt12);
+        fprintf('  [%2d/%2d] %-22s [%s] | N=%6d | R=%.4f | RMSE=%.3f | Bias=%+.4f | p99=%+.4f | >8MHz=%3d | >12MHz=%3d\n', ...
+                m, numModels, lbl, mc.qcVersion, nPts, r_val, rmse_val, bias_val, qDF(3), metrics.nGt8, metrics.nGt12);
     end
 
     fprintf('========================================================================================================\n');
@@ -444,8 +472,8 @@ function pngPath = plot_combined_scatter_and_hist(x_unet, y_pol, binEdges, M, op
     ylabel(axTop, sprintf('foF2 (POLAN, MHz | %s scale)', opts.freq_scale_mode), ...
            'FontSize', 12, 'FontWeight', 'bold', 'Interpreter', 'none');
     title(axTop, { ...
-        sprintf('CADI %s %s - %s (Good F2 Only | %s freq scale)', ...
-                M.sStation, M.sYear, M.lbl, opts.freq_scale_mode), ...
+        sprintf('CADI %s %s - %s (Good F2 Only | %s / QC %s | %s freq scale)', ...
+                M.sStation, M.sYear, M.lbl, M.runTag, M.qcVersion, opts.freq_scale_mode), ...
         sprintf('N = %d | R = %.4f | RMSE = %.3f MHz | MAE = %.3f MHz | Bias = %+.3f MHz', ...
                 M.N, M.R, M.RMSE, M.MAE, M.Bias)}, ...
         'FontSize', 12.5, 'FontWeight', 'bold', 'Interpreter', 'none');
@@ -639,8 +667,8 @@ function pngPath = plot_variantC_density2d(x_unet, err_val, M, opts, basePath)
     ylabel(ax, 'Delta foF2 = foF2 (POLAN) - foF2 (U-Net) (MHz)', ...
            'FontSize', 12.5, 'FontWeight', 'bold', 'Interpreter', 'none');
     title(ax, { ...
-        sprintf('CADI %s %s - %s | Variant C: 2D Log-Density (%s freq scale)', ...
-                M.sStation, M.sYear, M.lbl, opts.freq_scale_mode), ...
+        sprintf('CADI %s %s - %s | Variant C: 2D Log-Density (%s / QC %s | %s freq scale)', ...
+                M.sStation, M.sYear, M.lbl, M.runTag, M.qcVersion, opts.freq_scale_mode), ...
         sprintf('N = %d | Bin: %.2f x %.3f MHz | Peak bin = %d | Bias = %+.4f | Out-of-range: %d', ...
                 M.N, opts.densityBinX, opts.densityBinY, max(H(:)), M.Bias, M.nClippedLow + M.nClippedHigh)}, ...
         'FontSize', 12, 'FontWeight', 'bold', 'Interpreter', 'none');
@@ -672,32 +700,22 @@ function pngPath = save_and_close_figure(hFig, basePath, opts)
 end
 
 % =========================================================================
-% LOCAL HELPER: FALLBACK 6-CATEGORY CLASSIFICATION (IF MISSING IN SUMMARY)
+% LOCAL HELPERS: TAG NORMALIZATION
 % =========================================================================
-function catID = compute_quality_category(sD)
-    N_total = numel(sD.nPtsV);
-    hasV    = sD.nPtsV > 0;
-    hasR    = sD.nPtsR > 0;
+function val = get_opt_local(opts, name, defaultVal)
+    if isfield(opts, name) && ~isempty(opts.(name))
+        val = opts.(name);
+    else
+        val = defaultVal;
+    end
+end
 
-    catID = zeros(N_total, 1);
-    isNoV = ~hasV;
-    isBlanketedEs = isNoV & (sD.eRegionPx >= 18 | sD.eMaxFreqMHz >= 3.2) & (sD.fRegionPx < 35);
-    isMissedF2    = isNoV & (sD.fRegionPx >= 35);
-    isWeakIono    = isNoV & ~isBlanketedEs & ~isMissedF2;
-
-    catID(isBlanketedEs) = 4;
-    catID(isWeakIono)    = 5;
-    catID(isMissedF2)    = 6;
-
-    isE_as_F2 = hasV & ((sD.hmF2 < 165) | (sD.v_hMean < 160 & (sD.v_hMax - sD.v_hMin) < 30));
-    isJaggedOrBad = hasV & ~isE_as_F2 & ( ...
-        ~hasR | ...
-        sD.v_maxJumpUp > 45 | sD.v_maxJumpDn < -18 | sD.v_roughness > 30 | ...
-        sD.hmF2 > 520 | sD.H_scale < 5 | sD.H_scale > 120 | ...
-        sD.SlabT < 10 | sD.SlabT > 600);
-
-    isGoodF2 = hasV & ~isE_as_F2 & ~isJaggedOrBad;
-    catID(isGoodF2)      = 1;
-    catID(isE_as_F2)     = 2;
-    catID(isJaggedOrBad) = 3;
+function tag = normalize_tag_local(rawTag, defaultTag)
+    tag = strtrim(char(string(rawTag)));
+    while ~isempty(tag) && tag(1) == '_'
+        tag = tag(2:end);
+    end
+    if isempty(tag)
+        tag = defaultTag;
+    end
 end

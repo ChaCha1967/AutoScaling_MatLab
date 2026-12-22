@@ -2,18 +2,26 @@
 % RUN_CADI_ANALYZE_ANNUAL_STATS
 % Unified execution wrapper script for the CADI annual statistical analysis
 % and per-model foF2 (U-Net vs. POLAN) correlation diagnostic pipeline:
-%   1. cadi_analyze_annual_stats.m             : Compiles/loads annual
-%      CADI_Summary_<Station>_<Year>_<Label>.mat caches, computes C1-C6 QC
-%      statistics, and exports multi-model diurnal & pairwise comparison PNGs.
-%   2. cadi_analyze_annual_stats_correlation.m : Exports per-model combined
-%      2-subplot PNGs (1:1 scatter + 2-3 MHz inset + Variant B CADI-aligned
-%      U-Net log-count histogram) and optional Variant C 2D log10-density PNGs.
+%   1. cadi_analyze_annual_stats.m             : Builds/loads read-only flat
+%      Base Summaries in <outBaseDir>/<Station>/base_<polanTag>/, computes
+%      lightweight QC Sidecars in <Station>/<Year>_stat_<polanTag>_<qcTag>/,
+%      and exports multi-model diurnal & pairwise PNGs into .../metrics/.
+%   2. cadi_analyze_annual_stats_correlation.m : Loads Base Summary + QC
+%      Sidecar via cadi_load_summary_with_qc and exports Combined PNGs into
+%      .../foF2_correlation/ and Variant C 2D density PNGs into .../foF2_2D/.
 % =========================================================================
 clear; clc; close all;
 
 outBaseDir = 'N:/cadi_proc/';
 sStation   = 'RB';
-targetYear = 2008;
+targetYear = 2010;
+
+% Experiment tags:
+%   polanTag : Physics/POLAN version ('p1' = Stage 1 *_ion.mat, 'p2' = future POLAN tuning)
+%   qcTag    : QC threshold preset   ('qc1' = Stage 1 v1.0, 'qc2' = QC v2.0, 'qc3' = custom)
+polanTag = 'p1';
+qcTag    = 'qc2';
+runTag   = sprintf('%s_%s', polanTag, qcTag);
 
 % Stage execution flags (set either to false to run only the other stage)
 runAnnualStats = true;
@@ -23,18 +31,19 @@ runCorrelation = true;
 % 1. Annual Statistics Options (cadi_analyze_annual_stats.m)
 % -------------------------------------------------------------------------
 opts = struct();
-opts.forceRebuild   = false; % Set true to rescan all *_ion.mat files and rebuild caches
-opts.cacheSuffix    = '';    % Optional suffix (e.g. '_qc2') to save QC v2 caches without overwriting Stage 1 caches
-opts.tecScaleFactor = 1.0;   % TEC scaling factor (physically recalculated, multiplier is 1.0)
+opts.polanTag         = polanTag;
+opts.qcTag            = qcTag;
+opts.forceRebuildBase = false; % Set true ONLY to rescan *_ion.mat and rebuild base_<polanTag>
+opts.tecScaleFactor   = 1.0;   % TEC scaling factor (physically recalculated, multiplier is 1.0)
 
-% Configurable C1-C6 QC thresholds (QC v2.0 defaults)
-opts.qc = struct();
-opts.qc.minPtsV             = 4;     % Route 1-3 pt ScaleV profiles directly to C3
-opts.qc.minFreqBins         = 3;     % Require >2 unique frequency bins (1-2 bins -> C3)
-opts.qc.maxFoF2DiffMHz      = 0.5;   % Route |foF2_unet - foF2| > 0.5 MHz to C3
-opts.qc.minPtsR             = [];    % Optional minimum ScaleR points ([] = disabled)
-opts.qc.enableFreqBinCheck  = true;
-opts.qc.enableFoF2DiffCheck = true;
+% Optional per-threshold overrides on top of the qcTag preset (leave empty to use preset defaults)
+% opts.qc = struct();
+% opts.qc.minPtsV             = 4;
+% opts.qc.minFreqBins         = 3;
+% opts.qc.maxFoF2DiffMHz      = 0.5;
+% opts.qc.minPtsR             = [];
+% opts.qc.enableFreqBinCheck  = true;
+% opts.qc.enableFoF2DiffCheck = true;
 
 % Define all 9 neural network model variants processed in the MAT files
 opts.models(1).netID = '';                       opts.models(1).label = '6ch-combined';
@@ -52,7 +61,8 @@ opts.models(9).netID = '_3ch_noisy_only_center'; opts.models(9).label = '3ch-noi
 % -------------------------------------------------------------------------
 corrOpts = struct();
 corrOpts.models              = opts.models; % Share exact same model list
-corrOpts.outDir              = fullfile(outBaseDir, sprintf('Correlation_%s_%d', sStation, targetYear));
+corrOpts.polanTag            = polanTag;    % Share exact same POLAN/physics tag
+corrOpts.qcTag               = qcTag;       % Share exact same QC tag
 corrOpts.freq_scale_mode     = 'log';       % 'log' or 'linear' (applied to all frequency axes)
 corrOpts.plot_varC           = true;        % true to also export standalone Variant C 2D density PNGs
 corrOpts.allowedCats         = 1;           % Category 1: Good F2 Only
@@ -84,14 +94,19 @@ corrOpts.saveFIG             = false;
 corrOpts.visible             = 'off';
 
 % -------------------------------------------------------------------------
-% 3. Automated Diary Logging & Execution
+% 3. Automated Diary Logging (inside <Station>/<Year>_stat_<runTag>/)
 % -------------------------------------------------------------------------
-diaryFile = fullfile(outBaseDir, sprintf('CADI_Stats_%s_%d_MultiModel.log', sStation, targetYear));
-if isfile(diaryFile) && opts.forceRebuild && runAnnualStats
+statDir = fullfile(outBaseDir, sStation, sprintf('%04d_stat_%s', targetYear, runTag));
+if ~exist(statDir, 'dir'), mkdir(statDir); end
+
+diaryFile = fullfile(statDir, sprintf('CADI_Stats_%s_%04d_MultiModel_%s.log', sStation, targetYear, runTag));
+if isfile(diaryFile) && opts.forceRebuildBase && runAnnualStats
     delete(diaryFile);
 end
 diary(diaryFile);
 diary on;
+fprintf('\n[%s] START run_cadi_analyze_annual_stats | %s %d | runTag=%s | forceRebuildBase=%d\n', ...
+    char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')), sStation, targetYear, runTag, opts.forceRebuildBase);
 
 if runAnnualStats
     summaryDataArray = cadi_analyze_annual_stats(outBaseDir, sStation, targetYear, opts);
@@ -102,6 +117,6 @@ if runCorrelation
 end
 
 diary off;
-fprintf('Analysis complete for %s %d (runAnnualStats=%d, runCorrelation=%d | freq_scale_mode=''%s'', plot_varC=%d).\n', ...
-        sStation, targetYear, runAnnualStats, runCorrelation, corrOpts.freq_scale_mode, corrOpts.plot_varC);
-fprintf('Annual stats output: %s | Correlation output: %s\n', outBaseDir, corrOpts.outDir);
+fprintf('Analysis complete for %s %d (runTag=%s, runAnnualStats=%d, runCorrelation=%d | freq_scale_mode=''%s'', plot_varC=%d).\n', ...
+        sStation, targetYear, runTag, runAnnualStats, runCorrelation, corrOpts.freq_scale_mode, corrOpts.plot_varC);
+fprintf('Stat folder: %s | Log: %s\n', statDir, diaryFile);
